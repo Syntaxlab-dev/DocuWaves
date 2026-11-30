@@ -5,8 +5,8 @@ format](../../spec/content-format.md), without running DocuWaves. It needs
 Python 3.10 or newer and PyYAML, nothing else.
 
 ```sh
-pip install pyyaml
-python tools/docuwaves-lint/docuwaves_lint.py path/to/repo/content
+pipx install "git+https://github.com/Syntaxlab-dev/DocuWaves#subdirectory=tools/docuwaves-lint"
+docuwaves-lint path/to/repo/content
 ```
 
 It prints one line per diagnostic and exits with 1 when there is an error,
