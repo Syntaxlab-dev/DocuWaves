@@ -18,6 +18,20 @@ kb/beta/setup.md: error: duplicate-page (already in category 'alpha')
 1 error(s), 1 warning(s)
 ```
 
+Use it from pre-commit. Add this to the docs repository's
+`.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: https://github.com/Syntaxlab-dev/DocuWaves
+    rev: <release-tag>
+    hooks:
+      - id: docuwaves-lint   # runs: docuwaves-lint content
+```
+
+A broken `content/_project.yml` makes `main()` return 1, so the commit is
+rejected.
+
 `--json` prints what it read (the model described in
 [spec/conformance/README.md](../../spec/conformance/README.md)) along with
 the diagnostics.
