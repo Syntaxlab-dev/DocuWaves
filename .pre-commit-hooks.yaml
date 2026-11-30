@@ -1,0 +1,9 @@
+- repo: https://github.com/Syntaxlab-dev/DocuWaves
+  rev: <release-tag>
+  hooks:
+    - id: docuwaves-lint
+      name: docuwaves-lint
+      entry: docuwaves-lint
+      language: python
+      pass_filenames: false
+      args: [content]
