@@ -1,0 +1,19 @@
+{
+  "model": {
+    "languages": [],
+    "projects": [
+      {
+        "slug": "handbook",
+        "name": "Handbook",
+        "order": 1,
+        "private": false,
+        "review_required": false,
+        "versions": [],
+        "categories": [],
+        "pages": [],
+        "redirects": {}
+      }
+    ]
+  },
+  "diagnostics": []
+}
