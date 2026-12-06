@@ -3,6 +3,6 @@
 -r requirements.txt
 pytest==9.2.0
 # FastAPI/Starlette's TestClient -- the end-to-end tests drive the real app.
-httpx2==2.16.2
+httpx2==2.17.0
 # The linter CI runs (`ruff check .`, configured in ruff.toml).
 ruff==0.17.6

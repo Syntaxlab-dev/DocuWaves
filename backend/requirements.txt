@@ -4,10 +4,10 @@ fastapi==0.165.0
 # that carried the CVEs this upgrade was about free to float means a rebuild
 # months from now silently ships a version nobody tested. Bump it deliberately.
 starlette==1.10.0
-uvicorn[standard]==0.54.0
+uvicorn[standard]==0.55.0
 requests==2.34.2
 python-dotenv==1.2.4
-bcrypt==5.0.0
+bcrypt==5.1.0
 itsdangerous==2.2.0
 psycopg[binary]==3.3.9
 joserfc==1.8.0
@@ -32,10 +32,10 @@ cffi==2.1.1
 pycparser==3.12
 pyasn1==0.6.5
 pyasn1_modules==0.4.2
-pyOpenSSL==26.4.0
+pyOpenSSL==26.5.1
 # The static website export (services/static_export.py): Markdown -> HTML on
 # the server, CommonMark plus tables, strikethrough and task lists. MIT, pure
 # Python, no system library.
-markdown-it-py==4.2.0
+markdown-it-py==4.3.0
 mdurl==0.1.2
-mdit-py-plugins==0.6.1
+mdit-py-plugins==0.7.0
