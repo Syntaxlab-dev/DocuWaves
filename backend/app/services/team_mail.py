@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from app.services import (
     activity,
+    api_tokens_store,
     db,
     mail_notifications,
     mailer,
@@ -19,6 +20,7 @@ from app.services import (
     projects_store,
     review_due,
     search_gaps,
+    users_store,
 )
 from app.settings import settings
 
@@ -46,6 +48,8 @@ _TEXT = {
         "gaps": "Gesucht und nicht gefunden",
         "more": "und {n} weitere",
         "times": "{n}-mal",
+        "token": "API-Token „{name}“ läuft in {n} Tagen ab",
+        "tokenBody": "Danach bekommt alles, was ihn benutzt, keine Antwort mehr. Ein neuer Token ersetzt ihn, verlängern lässt er sich nicht.",
         "footer": "Diese Benachrichtigung kannst du in DocuWaves unter „Konto“ abbestellen.",
     },
     "en": {
@@ -62,6 +66,8 @@ _TEXT = {
         "gaps": "Searched for and not found",
         "more": "and {n} more",
         "times": "{n} times",
+        "token": "API token \"{name}\" expires in {n} days",
+        "tokenBody": "After that, whatever uses it gets no answer any more. A new token replaces it; it cannot be extended.",
         "footer": "You can turn this notification off in DocuWaves under Account.",
     },
 }
@@ -120,6 +126,22 @@ def remind_reviewers(today: date) -> int:
         for account in mail_notifications.recipients("review_requested", exclude=entry["submitted_by"]):
             mailer.send(account["email"], subject, body)
     return reminded
+
+
+def warn_about_tokens(today: date) -> int:
+    """For administrators only: nobody else can do anything about it."""
+    t = _t()
+    warned = 0
+    for token in api_tokens_store.expiring(today):
+        if token["days_left"] not in api_tokens_store.MAIL_DAYS:
+            continue
+        warned += 1
+        subject = t["token"].replace("{n}", str(token["days_left"])).replace("{name}", token["name"])
+        body = _close([subject, "", t["tokenBody"]], "/admin/tokens")
+        for account in mail_notifications.recipients("token_expiring"):
+            if users_store.is_admin(account["role"]):
+                mailer.send(account["email"], subject, body)
+    return warned
 
 
 # ---- The week ----
@@ -212,5 +234,7 @@ def run_due(now: datetime | None = None) -> None:
     today = now.date()
     if _claim("review-reminders", today):
         remind_reviewers(today)
+    if _claim("token-warnings", today):
+        warn_about_tokens(today)
     if _claim("weekly", today - timedelta(days=(today.weekday() - _WEEKDAY) % 7)):
         send_weekly(today)

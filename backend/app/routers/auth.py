@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
-from app.services import login_throttle, mail_notifications, mailer, mfa_store, oidc_client, project_access, session_registry_store, users_store, visibility
+from app.services import demo, login_throttle, mail_notifications, maintenance, mailer, mfa_store, oidc_client, project_access, session_registry_store, users_store, visibility
 from app.services.client_address import client_address
 from app.services.same_origin import is_same_origin
 from app.settings import settings
@@ -100,6 +100,8 @@ def auth_status(request: Request):
         # Exceptions to that role per project, {slug: role} -- what the
         # editor shows as writable (services/project_access.py).
         "project_roles": project_access.writable_projects(user) if user else {},
+        # So the admin area can say why nothing saves, before somebody writes.
+        "maintenance": maintenance.status() if user and users_store.may_open_admin(user["role"]) else None,
     }
 
 
@@ -256,6 +258,30 @@ def test_notification(request: Request):
     except Exception as exc:  # noqa: BLE001 -- reported by kind, never with its text (may echo credentials)
         raise HTTPException(status_code=502, detail=f"The mail server refused: {type(exc).__name__}") from exc
     return {"ok": True}
+
+
+@router.get("/sessions", summary="Where your own account is signed in")
+def own_sessions(request: Request):
+    user = _signed_in_user(request)
+    if demo.is_enabled():  # one account for every visitor: not their addresses
+        return {"sessions": []}
+    return {"sessions": session_registry_store.own_sessions(user["username"], request.session.get("session_id") or "")}
+
+
+@router.delete(
+    "/sessions/{handle}",
+    summary="Sign out one of your devices, or `others` for all but this one",
+    description="Works at once: that browser's next request is answered as if it had never signed in.",
+)
+def end_own_session(handle: str, request: Request):
+    _refuse_cross_site(request)
+    user = _signed_in_user(request)
+    current = request.session.get("session_id") or ""
+    if handle == "others":
+        session_registry_store.revoke_others(user["username"], current)
+    elif not session_registry_store.revoke_own(user["username"], handle):
+        raise HTTPException(status_code=404, detail="There is no such session.")
+    return {"sessions": session_registry_store.own_sessions(user["username"], current)}
 
 
 def _oidc_redirect_uri(request: Request) -> str:

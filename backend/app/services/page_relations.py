@@ -56,7 +56,8 @@ def _links(row: tuple) -> set[tuple[str, str, str]]:
 def of_page(project: dict, page_slug: str, language: str, version: str, include_private: bool) -> dict:
     # The same version of this project, and the pages of all others: a link
     # from another project's docs is worth knowing about too.
-    here = pages_store.search_pool(language, project["id"], version, include_private)
+    # The caller has checked that this project may be seen.
+    here = pages_store.search_pool(language, project["id"], version, True)
     page = next((r for r in here if r[2] == page_slug), None)
     if page is None:
         return {"related": [], "linked_from": []}

@@ -12,7 +12,8 @@
 checked BEFORE the session path, because a request carrying one is by
 definition not a browser session and running the session checks first would
 answer "not_authenticated" to a perfectly valid token. A token authorizes
-exactly one prefix, /api/mcp -- and /api/mcp accepts nothing else:
+exactly two prefixes, /api/mcp and /api/v1/ (the same tools as plain HTTP
+routes) -- and those accept nothing else:
 
 - A token on any other /api/ route is refused, with the reason. The token
   scopes ('read'/'write') describe documentation, not the admin API: a
@@ -69,7 +70,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
-from app.services import admin_log, api_tokens_store, demo, project_access, session_registry_store, users_store
+from app.services import admin_log, api_tokens_store, demo, maintenance, project_access, project_password, session_registry_store, users_store
 from app.services.same_origin import is_same_origin
 
 _EXEMPT_PREFIXES = ("/api/auth/", "/api/public/")
@@ -80,7 +81,9 @@ _TOKEN_ONLY_PREFIX = "/api/mcp"
 # Docs-as-code (services/docs_sync.py): token-only too, and only for a SYNC
 # token -- which in turn opens nothing else.
 _SYNC_PREFIX = "/api/sync/"
-_TOKEN_PREFIXES = (_TOKEN_ONLY_PREFIX, _SYNC_PREFIX)
+# The same tools as plain HTTP routes, for scripts (routers/rest_api.py).
+_REST_PREFIX = "/api/v1/"
+_TOKEN_PREFIXES = (_TOKEN_ONLY_PREFIX, _REST_PREFIX, _SYNC_PREFIX)
 
 _BEARER = "bearer "
 
@@ -112,7 +115,21 @@ _ADMIN_ONLY_PREFIXES = (
     "/api/admin/diagnostics",
     "/api/admin/export",
     "/api/admin/log",
+    "/api/admin/maintenance",
+    "/api/admin/webhooks",
 )
+
+# What maintenance mode does not refuse although it is not a GET: the switch
+# itself, and requests that only work something out (a preview, who has the
+# editor open).
+_WHILE_MAINTAINED = re.compile(
+    r"^/api/admin/(maintenance|resolve-markdown|writing-help|translation-draft|search-gaps/draft"
+    r"|pages/\d+/presence|projects/\d+/replace/preview|import/(git/)?preview)$"
+)
+
+
+def _maintenance() -> JSONResponse:
+    return JSONResponse({"detail": maintenance.message()}, status_code=503, headers={"Retry-After": "600"})
 
 
 def _bearer_credential(request: Request) -> str | None:
@@ -142,7 +159,7 @@ class AuthGuardMiddleware(BaseHTTPMiddleware):
             # (services/visibility.py), so the same URL answers differently
             # per person: never store a signed-in answer anywhere shared, and
             # tell every cache the answer depends on the cookie.
-            if request.session.get("authenticated"):
+            if request.session.get("authenticated") or project_password.opened_any(request):
                 response.headers["Cache-Control"] = "private, no-store"
             # With a session, Starlette's SessionMiddleware (the outer layer)
             # adds `Vary: Cookie` itself on the way out; without one, nothing
@@ -187,8 +204,8 @@ class AuthGuardMiddleware(BaseHTTPMiddleware):
             if not path.startswith(_TOKEN_PREFIXES):
                 return JSONResponse(
                     {
-                        "detail": "An API token only authorizes the MCP endpoint at /api/mcp (and a sync token "
-                        "/api/sync/). The rest of the admin API is reached with an admin session (a browser login).",
+                        "detail": "An API token only authorizes the MCP endpoint at /api/mcp and the REST API at "
+                        "/api/v1/ (and a sync token /api/sync/). The rest of the admin API is reached with an admin session (a browser login).",
                     },
                     status_code=403,
                 )
@@ -216,6 +233,13 @@ class AuthGuardMiddleware(BaseHTTPMiddleware):
                     status_code=403,
                 )
             request.state.api_token = record
+            # /api/mcp is POST for reading too: the tool call itself decides.
+            if (
+                request.method not in _READ_METHODS
+                and not path.startswith(_TOKEN_ONLY_PREFIX)
+                and maintenance.is_on()
+            ):
+                return _maintenance()
             return None
 
         if path.startswith(_TOKEN_PREFIXES):
@@ -269,6 +293,8 @@ class AuthGuardMiddleware(BaseHTTPMiddleware):
             )
         if request.method in _READ_METHODS:
             return None
+        if not _WHILE_MAINTAINED.match(path) and maintenance.is_on():
+            return _maintenance()
         reviewing = (request.method == "POST" and _REVIEW_DECISION_RE.match(path) is not None) or (
             request.method in ("POST", "DELETE") and _REVIEW_COMMENT_RE.match(path) is not None
         )

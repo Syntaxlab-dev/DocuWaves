@@ -42,16 +42,20 @@ a page being obsolete is wrong in a way nobody notices for weeks. Deletion
 stays in the admin UI, where a human confirms it.
 """
 
+import yaml
+
 from app.services import (
     api_tokens_store,
     categories_store,
     content_files,
     content_versions,
     git_content_repo,
+    glossary,
     page_review,
     pages_store,
     preview_links_store,
     projects_store,
+    quality,
     semantic_search,
     site_languages,
 )
@@ -64,6 +68,11 @@ class ToolError(Exception):
     names the thing that was wrong AND what is actually available."""
 
 
+class NotFoundError(ToolError):
+    """The thing named does not exist: 404 for a script (routers/rest_api.py),
+    the same instruction as any other ToolError for a model."""
+
+
 # ---- Shared lookups: every one of these fails with a list of what exists --
 
 
@@ -74,7 +83,7 @@ def _project(slug: str) -> dict:
     if project is not None:
         return project
     available = [p["slug"] for p in projects_store.list_projects()]
-    raise ToolError(
+    raise NotFoundError(
         f"No project with slug '{slug}'. "
         + (f"Available project slugs: {', '.join(available)}." if available else "This instance has no projects yet.")
     )
@@ -95,7 +104,7 @@ def _version(project: dict, requested: str | None) -> str:
             f"Project '{slug}' has no documentation versions at all, so it takes no 'version' parameter -- "
             f"its pages live directly in the project. Omit 'version'."
         )
-    raise ToolError(f"Project '{slug}' has no version '{requested}'. Available versions: {', '.join(known)}.")
+    raise NotFoundError(f"Project '{slug}' has no version '{requested}'. Available versions: {', '.join(known)}.")
 
 
 def _writable_version(project: dict, requested: str | None) -> str:
@@ -152,7 +161,7 @@ def _category(project: dict, version: str, reference: str) -> dict:
     matches = [c for c in categories if c["name"].strip().lower() == lowered]
     if len(matches) == 1:
         return matches[0]
-    raise ToolError(
+    raise NotFoundError(
         f"No category '{reference}' in project '{project['slug']}' (version "
         f"'{version or 'the project itself'}'); available: {_describe_categories(categories)}. "
         f"Use the slug. To add one, call create_category."
@@ -261,7 +270,7 @@ def read_page(arguments: dict, _token: dict) -> dict:
     # German one with a notice. `fallback` says which happened.
     page = pages_store.resolve_page(project["id"], slug, language, published_only=False, version=version)
     if page is None:
-        raise ToolError(
+        raise NotFoundError(
             f"No page '{slug}' in project '{project['slug']}' (version '{version or 'the project itself'}'). "
             f"Call list_pages to see the pages that exist there."
         )
@@ -394,7 +403,7 @@ def translate_page(arguments: dict, token: dict) -> dict:
 
     existing = pages_store.page_languages(project["id"], slug, version)
     if not existing:
-        raise ToolError(
+        raise NotFoundError(
             f"No page '{slug}' in project '{project['slug']}' (version '{version or 'the project itself'}'). "
             f"A translation needs a page to translate; call list_pages to see what is there."
         )
@@ -464,7 +473,7 @@ def move_page(arguments: dict, token: dict) -> dict:
 
     page = pages_store.get_page_by_slug(project["id"], slug, language, version)
     if page is None:
-        raise ToolError(
+        raise NotFoundError(
             f"No page '{slug}' in project '{project['slug']}' (version '{version or 'the project itself'}'). "
             f"Call list_pages to see what is there."
         )
@@ -515,12 +524,12 @@ def update_page(arguments: dict, token: dict) -> dict:
     if page is None:
         existing = pages_store.page_languages(project["id"], slug, version)
         if existing:
-            raise ToolError(
+            raise NotFoundError(
                 f"Page '{slug}' exists in project '{project['slug']}' but has no version in language "
                 f"'{language}' yet -- it exists in: {', '.join(existing)}. This tool only updates a "
                 f"translation that already exists; call translate_page to add one."
             )
-        raise ToolError(
+        raise NotFoundError(
             f"No page '{slug}' in project '{project['slug']}' (version '{version or 'the project itself'}'). "
             f"Call list_pages to see what is there, or create_page to add it."
         )
@@ -729,10 +738,10 @@ def _exact_page(project: dict, version: str, arguments: dict) -> dict:
     if page is None:
         existing = pages_store.page_languages(project["id"], slug, version)
         if existing:
-            raise ToolError(
+            raise NotFoundError(
                 f"Page '{slug}' has no version in language '{language}' -- it exists in: {', '.join(existing)}."
             )
-        raise ToolError(
+        raise NotFoundError(
             f"No page '{slug}' in project '{project['slug']}' (version '{version or 'the project itself'}'). "
             f"Call list_pages to see the pages that exist there."
         )
@@ -812,6 +821,114 @@ def create_preview_link(arguments: dict, token: dict) -> dict:
         "expires_at": link["expires_at"],
         "hint": "Shown once and stored only as a hash: pass it on now. Anyone with it can read this one page "
         "until it expires." + ("" if base else " Prefix url_path with the instance's address."),
+    }
+
+
+# ---- Quality, glossary, tags ----
+
+_FINDINGS_SHOWN = 25
+
+
+def quality_report(arguments: dict, _token: dict) -> dict:
+    """What the admin area shows under Quality, cut to a size a model can
+    read: every check with its count, the first findings of each."""
+    project = _project(arguments.get("project", ""))
+    wanted = (arguments.get("check") or "").strip()
+    if wanted and wanted not in quality.CHECKS:
+        raise ToolError(f"No check '{wanted}'. Checks: {', '.join(quality.CHECKS)}.")
+    report = quality.report(project)
+    shown = 200 if wanted else _FINDINGS_SHOWN
+    return {
+        "project": project["slug"],
+        "version": report["version"],
+        "score": report["score"],
+        "errors": report["errors"],
+        "warnings": report["warnings"],
+        "checks": [
+            {
+                "check": check["code"],
+                "severity": check["severity"],
+                "count": len(check["findings"]),
+                "findings": [
+                    {k: f[k] for k in ("slug", "language", "line", "detail", "suggestion") if f[k]}
+                    for f in check["findings"][:shown]
+                ],
+            }
+            for check in report["checks"]
+            if not wanted or check["code"] == wanted
+        ],
+    }
+
+
+def list_glossary(arguments: dict, _token: dict) -> dict:
+    project = _project(arguments.get("project", ""))
+    version = _version(project, arguments.get("version"))
+    language = _language(arguments.get("language"))
+    return {"project": project["slug"], "terms": glossary.terms(project["slug"], version, language)}
+
+
+def add_glossary_term(arguments: dict, token: dict) -> dict:
+    """Appends, and never rewrites: the file is somebody's hand-written YAML
+    with comments in it, and what a term already means is a person's to
+    change."""
+    project = _project(arguments.get("project", ""))
+    version = _writable_version(project, arguments.get("version"))
+    _require_content_repo()
+    term = " ".join(str(arguments.get("term") or "").split())
+    definition = " ".join(str(arguments.get("definition") or "").split())
+    text = glossary.read_text(project["slug"], version)
+    known = {t["term"].casefold(): t["definition"] for t in glossary.terms(project["slug"], version, "")}
+    if term.casefold() in known:
+        raise ToolError(
+            f"'{term}' is already in the glossary: \"{known[term.casefold()]}\". Nothing was changed. An existing "
+            f"definition is changed by a person, in the admin area under the project's tools."
+        )
+    line = yaml.safe_dump({term: definition}, allow_unicode=True, width=10_000)
+    author = api_tokens_store.author_name(token["name"])
+    try:
+        paths = glossary.write_text(project["slug"], version, f"{text.rstrip()}\n{line}" if text.strip() else line)
+    except glossary.InvalidGlossary as exc:
+        raise ToolError(f"{exc} Nothing was written.") from exc
+    git_content_repo.commit_and_push(paths, f"Add glossary term: {term}", author)
+    return {"added": True, "project": project["slug"], "term": term, "commit_author": author}
+
+
+def list_tags(arguments: dict, _token: dict) -> dict:
+    project = _project(arguments.get("project", ""))
+    version = _version(project, arguments.get("version"))
+    pages: dict[str, set[str]] = {}
+    for category in categories_store.list_categories(project["id"], "", version):
+        for page in pages_store.list_all_pages(category["id"]):
+            for tag in page["meta"].get("tags", []):
+                pages.setdefault(tag, set()).add(page["slug"])
+    return {
+        "project": project["slug"],
+        "tags": [{"tag": tag, "pages": sorted(slugs)} for tag, slugs in sorted(pages.items(), key=lambda i: i[0].casefold())],
+    }
+
+
+def set_page_tags(arguments: dict, token: dict) -> dict:
+    project = _project(arguments.get("project", ""))
+    version = _writable_version(project, arguments.get("version"))
+    _require_content_repo()
+    page = _exact_page(project, version, arguments)
+    tags = arguments.get("tags")
+    if not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags):
+        raise ToolError("'tags' must be a list of strings; an empty list removes every tag.")
+    author = api_tokens_store.author_name(token["name"])
+    try:
+        updated = pages_store.set_meta(page["id"], {"tags": tags}, author)
+    except pages_store.ReviewRequiredError as exc:
+        raise ToolError(
+            "This page is live in a project that needs approval, and tags are shown to readers, so they cannot be "
+            "changed directly. A person sets them in the admin area."
+        ) from exc
+    return {
+        "updated": True,
+        "project": project["slug"],
+        "page": _page_entry(page),
+        "tags": (updated or page)["meta"].get("tags", []),
+        "commit_author": author,
     }
 
 
@@ -1164,6 +1281,169 @@ TOOLS: list[dict] = [
             "additionalProperties": False,
         },
         "handler": create_category,
+    },
+    {
+        "name": "page_history",
+        "write": False,
+        "description": (
+            "Who changed one page and when, newest first, with the commit messages. Use it to see whether a page is "
+            "current, or what an earlier change was about, before editing it."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": _PROJECT_PROPERTY,
+                "page": {"type": "string", "description": "The page's slug, as list_pages reports it."},
+                "language": _LANGUAGE_PROPERTY,
+                "version": _VERSION_PROPERTY,
+                "limit": {"type": "integer", "description": "How many changes, 20 when left out."},
+            },
+            "required": ["project", "page"],
+            "additionalProperties": False,
+        },
+        "handler": page_history,
+    },
+    {
+        "name": "request_approval",
+        "write": True,
+        "description": (
+            "Submit a draft for approval in a project whose 'review_required' is true. REQUIRES a token with "
+            "'write' scope. Publishing a page there submits it by itself; use this for a draft somebody should "
+            "read before anyone decides to publish it."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": _PROJECT_PROPERTY,
+                "page": {"type": "string", "description": "The page's slug, as list_pages reports it."},
+                "note": {"type": "string", "description": "Optional: what the reviewer should look at."},
+                "language": _LANGUAGE_PROPERTY,
+                "version": _VERSION_PROPERTY,
+            },
+            "required": ["project", "page"],
+            "additionalProperties": False,
+        },
+        "handler": request_approval,
+    },
+    {
+        "name": "create_preview_link",
+        "write": True,
+        "description": (
+            "Make a link that shows one page, published or not, to anybody who has it. REQUIRES a token with "
+            "'write' scope. The link is in the answer once and cannot be shown again. Only on request: it gives "
+            "an unpublished text to people without an account."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": _PROJECT_PROPERTY,
+                "page": {"type": "string", "description": "The page's slug, as list_pages reports it."},
+                "days": {"type": "integer", "description": "How long it works, 1 to 90 days; 7 when left out."},
+                "language": _LANGUAGE_PROPERTY,
+                "version": _VERSION_PROPERTY,
+            },
+            "required": ["project", "page"],
+            "additionalProperties": False,
+        },
+        "handler": create_preview_link,
+    },
+    {
+        "name": "quality_report",
+        "write": False,
+        "description": (
+            "Check a project's published pages: broken links, missing image descriptions, pages without a "
+            "translation, forgotten TODOs, expired pages, texts that are hard to read and more, each with page, "
+            "line and, where there is one, a suggestion. Use it to find what needs fixing before editing, and "
+            "again afterwards. Shows the first 25 findings per check; pass 'check' for up to 200 of one."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": _PROJECT_PROPERTY,
+                "check": {
+                    "type": "string",
+                    "description": "Only this check, by the name an earlier report gave it, e.g. 'broken_link'.",
+                },
+            },
+            "required": ["project"],
+            "additionalProperties": False,
+        },
+        "handler": quality_report,
+    },
+    {
+        "name": "list_glossary",
+        "write": False,
+        "description": (
+            "The project's glossary: its terms and the site's, with their definitions. Read it before writing, so "
+            "that a page uses the words the documentation already uses. Readers see each definition as a tooltip."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": _PROJECT_PROPERTY, "version": _VERSION_PROPERTY, "language": _LANGUAGE_PROPERTY,
+            },
+            "required": ["project"],
+            "additionalProperties": False,
+        },
+        "handler": list_glossary,
+    },
+    {
+        "name": "add_glossary_term",
+        "write": True,
+        "description": (
+            "Add ONE new term to a project's glossary, and commit it. REQUIRES a token with 'write' scope. "
+            "Refuses a term that is already defined rather than changing it. Keep the definition to one or two "
+            "sentences: it is shown as a tooltip wherever the term appears."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": _PROJECT_PROPERTY,
+                "term": {"type": "string", "description": "The term as it is written in the text, e.g. 'Reverse proxy'."},
+                "definition": {"type": "string", "description": "What it means, as plain text."},
+                "version": _VERSION_PROPERTY,
+            },
+            "required": ["project", "term", "definition"],
+            "additionalProperties": False,
+        },
+        "handler": add_glossary_term,
+    },
+    {
+        "name": "list_tags",
+        "write": False,
+        "description": (
+            "Every tag used in a project and the pages that carry it. Call it before set_page_tags: an existing "
+            "tag groups a page with others, a new spelling of the same word does not."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"project": _PROJECT_PROPERTY, "version": _VERSION_PROPERTY},
+            "required": ["project"],
+            "additionalProperties": False,
+        },
+        "handler": list_tags,
+    },
+    {
+        "name": "set_page_tags",
+        "write": True,
+        "description": (
+            "Set one page's tags, and commit it. REQUIRES a token with 'write' scope. REPLACES the page's tags: "
+            "pass the ones to keep as well. An empty list removes them all. Tags belong to one language's version "
+            "of the page."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": _PROJECT_PROPERTY,
+                "page": {"type": "string", "description": "The page's slug, as list_pages reports it."},
+                "tags": {"type": "array", "items": {"type": "string"}, "description": "All tags the page is to have."},
+                "language": _LANGUAGE_PROPERTY,
+                "version": _VERSION_PROPERTY,
+            },
+            "required": ["project", "page"],
+            "additionalProperties": False,
+        },
+        "handler": set_page_tags,
     },
 ]
 

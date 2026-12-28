@@ -40,7 +40,7 @@ jobs:
       # is here so the reason is written down if a leaner image ever does not.
       - name: Run tests
         working-directory: backend
-        run: python -m pytest
+        run: python -m pytest -n auto
 
       # The second reader of spec/content-format.md, against the shared
       # conformance cases in spec/conformance/ (spec section 10).

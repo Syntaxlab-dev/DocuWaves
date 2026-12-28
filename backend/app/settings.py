@@ -139,6 +139,10 @@ class Settings:
     # without results" must not start counting more because it was updated.
     search_stats_enabled: bool = os.environ.get("SEARCH_STATS", "off").strip().lower() in ("on", "1", "true", "yes")
 
+    # How often each page is opened, per day (services/page_views.py). OFF for
+    # the same reason: counting readers is for the operator to decide.
+    page_views_enabled: bool = os.environ.get("PAGE_VIEWS", "off").strip().lower() in ("on", "1", "true", "yes")
+
     # Once a day, ask GitHub whether a newer release exists, and tell admins
     # (services/update_check.py). One anonymous request; off sends nothing.
     update_check_enabled: bool = os.environ.get("UPDATE_CHECK", "on").strip().lower() not in ("off", "0", "false", "no")

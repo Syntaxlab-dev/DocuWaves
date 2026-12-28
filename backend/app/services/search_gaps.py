@@ -32,7 +32,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from app.services import db, search_suggest
+from app.services import db, projects_store, search_suggest, webhooks
 from app.settings import settings
 
 MAX_QUERY_LENGTH = 100
@@ -104,16 +104,20 @@ def record(query: str, language: str = "", project_slug: str = "", client_key: s
     with db.get_connection() as conn:
         updated = conn.execute(
             f"UPDATE search_gaps SET hits = hits + 1, last_seen = {p} "
-            f"WHERE query = {p} AND language = {p} AND project_slug = {p}",
+            f"WHERE query = {p} AND language = {p} AND project_slug = {p} RETURNING hits",
             (today, text, language or "", project_slug or ""),
-        )
-        if updated.rowcount == 0:
+        ).fetchone()
+        if updated is None:
             conn.execute(
                 f"INSERT INTO search_gaps (query, language, project_slug, hits, first_seen, last_seen) "
                 f"VALUES ({p},{p},{p},1,{p},{p})",
                 (text, language or "", project_slug or "", today, today),
             )
             _trim(conn)
+    if updated is not None and updated[0] == webhooks.GAP_HITS:
+        webhooks.notify_search_gap(
+            text, language or "", projects_store.get_project_by_slug(project_slug) if project_slug else None
+        )
     return True
 
 

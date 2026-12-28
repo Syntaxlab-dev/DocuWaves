@@ -23,11 +23,14 @@ _BLOCKED = [
     for p in (
         r"^/api/auth/password$",
         r"^/api/auth/notifications(/.*)?$",
+        r"^/api/auth/sessions/.*$",
         r"^/api/auth/mfa/(keys|totp|recovery)(/.*)?$",
         r"^/api/admin/users(/.*)?$",
         r"^/api/admin/tokens(/.*)?$",
         r"^/api/admin/import/git(/.*)?$",
         r"^/api/sync/.*$",
+        r"^/api/admin/maintenance$",
+        r"^/api/admin/webhooks/.*$",
     )
 ]
 

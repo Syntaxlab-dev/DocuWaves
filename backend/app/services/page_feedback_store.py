@@ -107,6 +107,18 @@ def comment_key(vote_id: int) -> str:
     return hmac.new(secret, f"feedback-comment:{vote_id}".encode(), hashlib.sha256).hexdigest()[:32]
 
 
+def vote(vote_id: int) -> dict | None:
+    """Which page a vote was about, and what it said."""
+    with db.get_connection() as conn:
+        row = conn.execute(
+            "SELECT project_slug, page_slug, language, version, helpful, comment FROM page_feedback "
+            f"WHERE id = {_placeholder()}",
+            (vote_id,),
+        ).fetchone()
+    keys = ("project_slug", "page_slug", "language", "version", "helpful", "comment")
+    return dict(zip(keys, row, strict=True)) if row else None
+
+
 def add_comment(vote_id: int, key: str, comment: str) -> bool:
     """Attaches the note to its vote. False when the key does not match,
     the vote is gone (votes cleared), older than an hour, or already has

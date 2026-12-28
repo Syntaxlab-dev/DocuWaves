@@ -63,12 +63,16 @@ class _Document:
             raise ValueError("unpacks to far more than a document holds")
         self.names = set(self.archive.namelist())
         self.links: dict[str, tuple[str, bool]] = {}  # id -> (target, external)
-        for relation in self._xml("word/_rels/document.xml.rels") or []:
+        for relation in self._children("word/_rels/document.xml.rels"):
             self.links[relation.get("Id", "")] = (relation.get("Target", ""), relation.get("TargetMode") == "External")
         self.headings = self._heading_styles()
         self.ordered = self._numbering()
         self.images: dict[str, str] = {}  # path in the document -> file name
         self.left_behind: set[str] = set()
+
+    def _children(self, name: str) -> list:
+        root = self._xml(name)
+        return [] if root is None else list(root)
 
     def _xml(self, name: str) -> ET.Element | None:
         if name not in self.names:
@@ -85,7 +89,7 @@ class _Document:
         """Style id -> heading level. By outline level and not by name: the
         names are translated ("Überschrift 1"), the ids partly too."""
         found: dict[str, int] = {}
-        for style in self._xml("word/styles.xml") or []:
+        for style in self._children("word/styles.xml"):
             level = style.find(f"{_W}pPr/{_W}outlineLvl")
             name = style.find(f"{_W}name")
             title = name is not None and name.get(f"{_W}val", "").lower() == "title"

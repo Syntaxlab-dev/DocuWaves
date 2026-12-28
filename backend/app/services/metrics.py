@@ -18,7 +18,10 @@ What is counted:
 - the content: projects, pages by state, accounts by role;
 - the work that waits: scheduled publications, open search gaps, reader
   feedback;
-- when the content index was last rebuilt.
+- when the content index was last rebuilt;
+- how it is going: webhook deliveries, the quality score per project, page
+  views when they are counted, disk and database size, open sessions, API
+  tokens about to expire, and whether maintenance mode is on.
 
 Written by hand rather than with prometheus_client: a dozen lines of text
 are not worth a dependency, and nothing here needs more than counters and
@@ -26,6 +29,7 @@ gauges. Labels are kept to what has a small, fixed set of values -- never a
 path or a page -- so a busy site cannot blow up the series count.
 """
 import hmac
+import logging
 import threading
 import time
 from datetime import datetime
@@ -33,6 +37,8 @@ from datetime import datetime
 from app import version
 from app.services import content_sync, db
 from app.settings import settings
+
+log = logging.getLogger("docuwaves")
 
 _lock = threading.Lock()
 _requests: dict[tuple[str, str], int] = {}
@@ -166,4 +172,56 @@ def render() -> str:
             "docuwaves_content_index_last_rebuild_seconds", "gauge",
             "When the content index was last rebuilt from the repository (Unix time).", [({}, round(stamp, 3))],
         )
+    _operation(out)
     return "\n".join(out.lines) + "\n"
+
+
+def _operation(out: _Out) -> None:
+    """Each on its own: one that cannot be measured is missing from the
+    answer, and the others are still there to raise the alarm."""
+    # Imported here: they reach into most of the application, and this
+    # module is loaded before it (main.py's middleware).
+    from app.services import (
+        api_tokens_store, maintenance, page_review, page_views, projects_store, quality, session_registry_store,
+        storage, webhooks,
+    )
+
+    def deliveries():
+        states = [d["state"] for d in webhooks.deliveries(webhooks.LOG_ENTRIES)]
+        out.metric(
+            "docuwaves_webhook_deliveries", "gauge", f"The latest webhook deliveries (at most {webhooks.LOG_ENTRIES}), by state.",
+            [({"state": s}, states.count(s)) for s in ("ok", "waiting", "failed")],
+        )
+
+    def scores():
+        found = [(p["slug"], quality.history(p["slug"])) for p in projects_store.list_projects()]
+        out.metric(
+            "docuwaves_quality_score", "gauge", "The latest quality score, 0 to 100, by project.",
+            [({"project": slug}, history[-1]["score"]) for slug, history in found if history],
+        )
+
+    def space():
+        out.metric("docuwaves_database_bytes", "gauge", "Size of the database.", [({}, storage._database_bytes())])
+        free, total = storage.disk()
+        out.metric("docuwaves_disk_free_bytes", "gauge", "Free space where the content is kept.", [({}, free)])
+        out.metric("docuwaves_disk_total_bytes", "gauge", "Size of that disk.", [({}, total)])
+
+    def views():
+        if page_views.is_enabled():
+            today = page_views.by_day(1)[0]["views"]
+            out.metric("docuwaves_page_views_today", "gauge", "Pages opened by readers today (UTC).", [({}, today)])
+
+    def people():
+        out.metric("docuwaves_sessions", "gauge", "Signed-in browsers.", [({}, session_registry_store.count())])
+        out.metric("docuwaves_reviews_waiting", "gauge", "Pages waiting for approval.", [({}, len(page_review.queue()))])
+        out.metric(
+            "docuwaves_api_tokens_expiring", "gauge", f"API tokens that expire within {api_tokens_store.WARN_DAYS} days.",
+            [({}, len(api_tokens_store.expiring()))],
+        )
+        out.metric("docuwaves_maintenance", "gauge", "1 while nothing can be changed.", [({}, int(maintenance.is_on()))])
+
+    for part in (deliveries, scores, space, views, people):
+        try:
+            part()
+        except Exception:  # noqa: BLE001
+            log.exception("Some metrics could not be measured")

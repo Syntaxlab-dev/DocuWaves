@@ -24,13 +24,18 @@ WHAT IS DELIBERATELY NOT SIGNED-IN-AWARE:
 A preview link still shows its one page to whoever holds it: that is what a
 preview link is for, and it was made by somebody who could see the page.
 
+A PASSWORD (services/project_password.py) is a second way into one private
+project, at its own address. It opens that project's pages, files, search and
+exports -- can_see() -- and nothing that spans projects: lists, the search
+over everything and links from elsewhere still ask signed_in().
+
 PRIVATE IS ABOUT THE WEBSITE. The content repo holds the same files; if that
 repository is public, so is everything in it. The README and the admin form
 say so.
 """
 from starlette.requests import Request
 
-from app.services import db, session_registry_store, users_store
+from app.services import db, project_password, session_registry_store, users_store
 
 
 def signed_in(request: Request | None) -> bool:
@@ -57,8 +62,11 @@ def signed_in(request: Request | None) -> bool:
 
 
 def can_see(project: dict | None, request: Request | None) -> bool:
-    """A project row this request may see: public, or private and signed in."""
-    return project is not None and (not project.get("private") or signed_in(request))
+    """A project row this request may see: public, private and signed in, or
+    private and opened with its password."""
+    if project is None:
+        return False
+    return not project.get("private") or signed_in(request) or project_password.is_open(project["slug"], request)
 
 
 def private_project_ids() -> set[int]:

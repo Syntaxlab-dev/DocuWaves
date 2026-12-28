@@ -11,8 +11,8 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.auth_guard import AuthGuardMiddleware
-from app.routers import admin_content, api_tokens, auth, discovery, feeds, mcp, mfa, public_content, sitemap, sync, users
-from app.services import content_sync, content_versions, db, git_content_repo, metrics, page_expiry, quality, site_branding, scheduled_publish, seo, session_registry_store, session_secret, site_redirects, team_mail
+from app.routers import admin_content, api_tokens, auth, discovery, feeds, mcp, mfa, operations, public_content, rest_api, sitemap, sync, users
+from app.services import content_sync, content_versions, db, git_content_repo, maintenance, metrics, page_expiry, quality, readiness, site_branding, scheduled_publish, seo, session_registry_store, session_secret, site_redirects, team_mail
 from app import http_responses, version
 from app.settings import settings
 
@@ -29,6 +29,8 @@ async def _periodic_content_sync() -> None:
     while True:
         await asyncio.sleep(settings.content_repo_sync_interval_seconds)
         try:
+            if maintenance.is_on():
+                continue
             git_content_repo.sync_pull()
             content_sync.full_sync()
         except git_content_repo.GitContentError as exc:
@@ -42,6 +44,9 @@ async def _scheduled_publishing() -> None:
     while True:
         await asyncio.sleep(scheduled_publish.TICK_SECONDS)
         try:
+            # What comes due meanwhile is published when maintenance ends.
+            if await asyncio.to_thread(maintenance.is_on):
+                continue
             await asyncio.to_thread(scheduled_publish.run_due)
             await asyncio.to_thread(page_expiry.run_due)
         except Exception:  # noqa: BLE001 -- logged; the next tick tries again
@@ -186,7 +191,9 @@ app.include_router(users.router)
 # Before the catch-all SPA route below, like every other router -- and after
 # the admin ones, so /api/admin/tokens is matched by its own router rather
 # than by anything more general.
+app.include_router(operations.router)
 app.include_router(mcp.router)
+app.include_router(rest_api.router)
 app.include_router(sync.router)
 app.include_router(public_content.router)
 # /sitemap.xml and /robots.txt: root paths, so they have to be registered
@@ -204,6 +211,19 @@ def health():
     with db.get_connection() as conn:
         conn.execute("SELECT 1")
     return {"ok": True, "version": version.VERSION}
+
+
+@app.api_route("/ready", methods=["GET", "HEAD"], summary="Readiness check")
+def ready():
+    """For a load balancer or Kubernetes: 200 once the database, the content
+    and the index are there, 503 with the missing part otherwise
+    (services/readiness.py). Docker's HEALTHCHECK asks /health."""
+    parts = readiness.check()
+    return JSONResponse(
+        {"ready": all(parts.values()), **parts},
+        status_code=200 if all(parts.values()) else 503,
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 _MEDIA_TYPES = {".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}

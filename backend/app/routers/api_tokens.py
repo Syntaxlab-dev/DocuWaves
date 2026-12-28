@@ -47,7 +47,8 @@ class TokenIn(BaseModel):
     "a token nothing has ever authenticated with, which is what a token worth revoking looks like.",
 )
 def list_tokens():
-    return {"tokens": api_tokens_store.list_tokens(), "max_tokens": api_tokens_store.MAX_TOKENS}
+    tokens = [{**t, "days_left": api_tokens_store.days_left(t["expires_at"])} for t in api_tokens_store.list_tokens()]
+    return {"tokens": tokens, "warn_days": api_tokens_store.WARN_DAYS, "max_tokens": api_tokens_store.MAX_TOKENS}
 
 
 @router.post(
@@ -55,7 +56,7 @@ def list_tokens():
     summary="Create an API token",
     description="Returns the token value ONCE, in `token`. It is not stored and cannot be shown again -- only "
     "its hash is kept, so a lost token is replaced rather than looked up. A `write` token can create and change "
-    "documentation pages through the MCP endpoint; hand one out accordingly.",
+    "documentation pages through the MCP endpoint and the REST API; hand one out accordingly.",
 )
 def create_token(body: TokenIn, request: Request):
     name = api_tokens_store.normalize_name(body.name)

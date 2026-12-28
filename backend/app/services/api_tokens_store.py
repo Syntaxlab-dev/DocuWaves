@@ -208,6 +208,33 @@ def is_expired(expires_at: str, today: date | None = None) -> bool:
         return True
 
 
+#: From when on an expiring token is pointed out, and on which of the days
+#: before it an e-mail says so (services/team_mail.py).
+WARN_DAYS = 14
+MAIL_DAYS = (14, 3, 1)
+
+
+def days_left(expires_at: str, today: date | None = None) -> int | None:
+    """Days until the last day it works, 0 on that day, negative after it.
+    None for a token that never expires."""
+    if not expires_at:
+        return None
+    try:
+        return (date.fromisoformat(expires_at) - (today or datetime.now(timezone.utc).date())).days
+    except ValueError:
+        return -1
+
+
+def expiring(today: date | None = None) -> list[dict]:
+    """The tokens that stop working within WARN_DAYS, soonest first. Not the
+    ones that already have: whatever used them has been failing since, and
+    the list of tokens shows them as expired."""
+    found = [(days_left(t["expires_at"], today), t) for t in list_tokens()]
+    return [{**t, "days_left": d} for d, t in sorted(
+        ((d, t) for d, t in found if d is not None and 0 <= d <= WARN_DAYS), key=lambda i: (i[0], i[1]["name"])
+    )]
+
+
 # ---- Verifying ----
 
 
