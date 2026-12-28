@@ -149,7 +149,23 @@ export interface ProjectNav {
   versions: VersionInfo | null;
 }
 
+/** A page's optional properties (backend content_files.page_meta). Only the
+ *  ones that are set; most pages have none. */
+export interface PageMeta {
+  description?: string;
+  image?: string;
+  noindex?: boolean;
+  aliases?: string[];
+}
+
+/** One of the site's own redirects: an old address, and where it leads. */
+export interface Redirect {
+  source: string;
+  target: string;
+}
+
 export interface Page extends PageSummary {
+  meta?: PageMeta;
   project_id: number;
   category_id: number;
   language: string;
@@ -1320,6 +1336,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ ...query, pages }),
     }),
+  adminSetPageMeta: (pageId: number, meta: Required<PageMeta>) =>
+    request<{ meta: PageMeta }>(`/api/admin/pages/${pageId}/meta`, { method: "PUT", body: JSON.stringify(meta) }),
+  adminGetRedirects: () => request<{ redirects: Redirect[] }>("/api/admin/redirects"),
+  adminSetRedirects: (redirects: Redirect[]) =>
+    request<{ redirects: Redirect[] }>("/api/admin/redirects", { method: "PUT", body: JSON.stringify({ redirects }) }),
   adminPageSchedule: (pageId: number) =>
     request<{ schedule: PageSchedule | null }>(`/api/admin/pages/${pageId}/schedule`),
   adminSetPageSchedule: (pageId: number, publishAt: string) =>

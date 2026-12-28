@@ -34,7 +34,6 @@ from app.services import (
     content_versions,
     glossary,
     page_feedback_store,
-    page_redirects,
     pages_store,
     preview_links_store,
     project_export,
@@ -396,7 +395,7 @@ def public_get_page(
         # A page that was renamed: answer with the new address, which fetch()
         # follows on its own -- the app then sees a page whose slug is not
         # the one in its URL and corrects the URL (PublicPage.tsx).
-        target = page_redirects.resolve(project_slug, page_slug)
+        target = pages_store.moved_to(project, page_slug, resolved)
         if target and pages_store.resolve_page(project["id"], target, language, published_only=True, version=resolved):
             url = request.url.replace(path=request.url.path.rsplit("/", 1)[0] + "/" + target)
             return RedirectResponse(str(url), status_code=301)

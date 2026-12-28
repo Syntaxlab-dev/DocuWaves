@@ -29,6 +29,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
 } from "lucide-react";
+import { PageMetaPanel } from "@/components/PageMetaPanel";
 import { SchedulePanel } from "@/components/SchedulePanel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1296,6 +1297,7 @@ export function PageEditor({
           {loadedId !== null && !livePublished && !reviewRequired && !frozen && (
             <SchedulePanel pageId={loadedId} readOnly={readOnly} />
           )}
+          {loadedId !== null && <PageMetaPanel pageId={loadedId} readOnly={readOnly} />}
 
           {sourceEditUrl && (
             <a

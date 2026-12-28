@@ -48,6 +48,7 @@ row's language is '', requested == default == '', and each of these
 functions reduces to exactly the query it ran before.
 """
 
+import json
 import re
 import threading
 import hashlib
@@ -72,7 +73,7 @@ from app.services import (
 
 _COLUMNS = (
     "id, project_id, category_id, title, slug, language, markdown_content, sort_order, published, "
-    "created_at, updated_at, version, reviewed_by, reviewed_at, review_status, has_pending"
+    "created_at, updated_at, version, reviewed_by, reviewed_at, review_status, has_pending, meta"
 )
 
 _NAV_COLUMNS = "id, category_id, title, slug, language, sort_order"
@@ -105,7 +106,13 @@ def _row_to_dict(row) -> dict:
         # changes_requested, and whether changes wait for approval.
         "review_status": row[14],
         "has_pending": bool(row[15]),
+        # The optional properties (content_files.page_meta); {} for most.
+        "meta": _parse_meta(row[16]),
     }
+
+
+def _parse_meta(raw: str) -> dict:
+    return json.loads(raw) if raw else {}
 
 
 def _language_pair(language: str | None) -> tuple[str, str]:
@@ -252,13 +259,47 @@ def published_variants(project_id: int, version: str) -> list[dict]:
     placeholder = "%s" if db.is_postgres() else "?"
     with db.get_connection() as conn:
         rows = conn.execute(
-            "SELECT p.slug, p.language, c.slug FROM pages p JOIN categories c ON c.id = p.category_id "
+            "SELECT p.slug, p.language, c.slug, p.meta FROM pages p JOIN categories c ON c.id = p.category_id "
             f"WHERE p.project_id = {placeholder} AND p.version = {placeholder} "
             "AND p.published = " + ("TRUE" if db.is_postgres() else "1") + " "
             "ORDER BY c.sort_order, c.slug, p.sort_order, p.slug",
             (project_id, version),
         ).fetchall()
-    return [{"slug": r[0], "language": r[1], "category_slug": r[2]} for r in rows]
+    return [
+        {"slug": r[0], "language": r[1], "category_slug": r[2], "noindex": bool(_parse_meta(r[3]).get("noindex"))}
+        for r in rows
+    ]
+
+
+def count_published() -> int:
+    """Published page files in the index, every language and version counted."""
+    with db.get_connection() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM pages WHERE published = " + ("TRUE" if db.is_postgres() else "1")
+        ).fetchone()
+    return row[0]
+
+
+def slug_for_alias(project_id: int, alias: str, version: str = "") -> str | None:
+    """The page that lists `alias` among its further names (`aliases:` in its
+    frontmatter), or None. Only published pages: a draft must not announce
+    itself through a redirect. The first by slug when two pages claim the
+    same name, so the answer does not depend on the order of the index."""
+    placeholder = "%s" if db.is_postgres() else "?"
+    with db.get_connection() as conn:
+        rows = conn.execute(
+            f"SELECT slug, meta FROM pages WHERE project_id = {placeholder} AND version = {placeholder} "
+            "AND published = " + ("TRUE" if db.is_postgres() else "1") + " AND meta <> '' ORDER BY slug",
+            (project_id, version),
+        ).fetchall()
+    return next((r[0] for r in rows if alias in _parse_meta(r[1]).get("aliases", [])), None)
+
+
+def moved_to(project: dict, slug: str, version: str = "") -> str | None:
+    """Where an address no page has any more leads: the redirect a rename
+    left behind (services/page_redirects.py), or the page naming it as an
+    alias. Whether the reader may see the target is the caller's question."""
+    return page_redirects.resolve(project["slug"], slug) or slug_for_alias(project["id"], slug, version)
 
 
 def get_page(page_id: int) -> dict | None:
@@ -681,6 +722,43 @@ def set_review(page_id: int, reviewed_by: str, author: str) -> dict | None:
     )
     verb = "Mark reviewed" if name else "Clear review note"
     git_content_repo.commit_and_push(paths, f"{verb}: {current['title']} [{current['language'] or 'default'}]", author)
+    content_sync.full_sync()
+    return get_page(page_id)
+
+
+def set_meta(page_id: int, meta: dict, author: str) -> dict | None:
+    """Replaces a page's optional properties (description, image, noindex,
+    aliases). Per language, like the text they describe. Every other key in
+    the frontmatter stays.
+
+    In a project that needs approval, the two that readers get to see as
+    text or picture are refused on a live page: they would be a way to
+    publish words nobody approved."""
+    current = get_page(page_id)
+    if current is None:
+        return None
+    project = projects_store.get_project(current["project_id"])
+    category = categories_store.get_category(current["category_id"])
+    if project is None or category is None:
+        return None
+    content_versions.ensure_editable(project["slug"], current["version"])
+    wanted = content_files.page_meta(meta)
+    if wanted.get("aliases"):
+        wanted["aliases"] = [a for a in wanted["aliases"] if a != current["slug"]]
+    if review_required(project) and current["published"]:
+        if any(wanted.get(key) != current["meta"].get(key) for key in ("description", "image")):
+            raise ReviewRequiredError()
+    path = content_files.page_path(
+        project["slug"], category["slug"], current["slug"], current["language"], current["version"]
+    )
+    extra = {k: v for k, v in content_files.read_extra(path).items() if k not in content_files.META_KEYS}
+    paths = content_files.write_page(
+        project["slug"], category["slug"], current["slug"], current["title"], current["markdown_content"],
+        current["sort_order"], current["published"], current["language"], current["version"],
+        reviewed_by=current["reviewed_by"], reviewed_at=current["reviewed_at"],
+        extra={**extra, **{k: v for k, v in wanted.items() if v}},
+    )
+    git_content_repo.commit_and_push(paths, f"Page properties: {current['title']}", author)
     content_sync.full_sync()
     return get_page(page_id)
 

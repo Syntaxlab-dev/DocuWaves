@@ -206,6 +206,7 @@ WRITE_ROUTES: list[tuple[str, re.Pattern, str]] = [
         ("POST", "/resolve-markdown", "body"),
         ("PUT", "/variables", "body"),
         ("PUT", "/glossary", "body"),
+        ("PUT", "/redirects", "instance"),
         ("PUT", "/snippets/[^/]+", "body"),
         ("DELETE", "/snippets/[^/]+", "query"),
         ("POST", "/projects", "instance"),

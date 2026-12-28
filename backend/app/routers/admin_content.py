@@ -65,6 +65,7 @@ from app.services import (
     search_replace,
     site_branding,
     site_languages,
+    site_redirects,
     snippets,
     static_export,
     translation_drafts,
@@ -313,6 +314,39 @@ def admin_write_glossary(body: GlossaryIn, request: Request):
     except git_content_repo.GitContentError as exc:
         raise _git_error_response(exc) from exc
     return {"ok": True}
+
+
+class RedirectIn(BaseModel):
+    source: str = Field(max_length=500)
+    target: str = Field(max_length=2000)
+
+
+class RedirectsIn(BaseModel):
+    redirects: list[RedirectIn] = Field(max_length=site_redirects.MAX_REDIRECTS)
+
+
+@router.get("/redirects", summary="The site's own redirects, from old addresses to new ones")
+def admin_read_redirects():
+    return {"redirects": [{"source": s, "target": t} for s, t in site_redirects.read().items()]}
+
+
+@router.put(
+    "/redirects",
+    summary="Replace the site's own redirects",
+    description="`source` is a path on this site (`/old/page.html`, or `/old/*` for everything below it), "
+    "`target` a path or an http(s) address. 400 names the first entry that is neither.",
+)
+def admin_write_redirects(body: RedirectsIn, request: Request):
+    _require_content_repo()
+    try:
+        path = site_redirects.write([(r.source, r.target) for r in body.redirects])
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    try:
+        git_content_repo.commit_and_push([path], "Update redirects", _author(request))
+    except git_content_repo.GitContentError as exc:
+        raise _git_error_response(exc) from exc
+    return admin_read_redirects()
 
 
 class SnippetIn(BaseModel):
@@ -1135,6 +1169,32 @@ def admin_cancel_schedule(page_id: int):
 @router.get("/schedule", summary="Every draft that is scheduled to go live, soonest first")
 def admin_upcoming_schedule():
     return {"scheduled": scheduled_publish.upcoming()}
+
+
+class PageMetaIn(BaseModel):
+    description: str = Field(default="", max_length=2000)
+    image: str = Field(default="", max_length=500)
+    noindex: bool = False
+    aliases: list[str] = Field(default_factory=list, max_length=content_files.MAX_ALIASES)
+
+
+@router.put(
+    "/pages/{page_id}/meta",
+    summary="A page's optional properties: description, preview image, search engines, further addresses",
+    description="Replaces all four; blank ones are taken out of the file. Per language. 409 `review_required` "
+    "when the description or image of a live page would change in a project that needs approval.",
+)
+def admin_set_page_meta(page_id: int, body: PageMetaIn, request: Request):
+    _require_content_repo()
+    try:
+        page = pages_store.set_meta(page_id, body.model_dump(), _author(request))
+    except pages_store.ReviewRequiredError as exc:
+        raise HTTPException(status_code=409, detail="review_required") from exc
+    except git_content_repo.GitContentError as exc:
+        raise _git_error_response(exc) from exc
+    if page is None:
+        raise HTTPException(status_code=404, detail="Page not found.")
+    return {"meta": page["meta"]}
 
 
 class ReviewIn(BaseModel):

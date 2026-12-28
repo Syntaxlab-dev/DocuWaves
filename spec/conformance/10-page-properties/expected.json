@@ -1,0 +1,55 @@
+{
+  "model": {
+    "languages": [],
+    "projects": [
+      {
+        "slug": "guide",
+        "name": "Guide",
+        "order": 0,
+        "private": false,
+        "review_required": false,
+        "versions": [],
+        "categories": [
+          {
+            "version": "",
+            "slug": "start",
+            "name": "Start",
+            "order": 0,
+            "parent": ""
+          }
+        ],
+        "pages": [
+          {
+            "version": "",
+            "category": "start",
+            "slug": "right",
+            "language": "",
+            "title": "Right",
+            "order": 0,
+            "published": true
+          },
+          {
+            "version": "",
+            "category": "start",
+            "slug": "wrong",
+            "language": "",
+            "title": "Wrong",
+            "order": 0,
+            "published": true
+          }
+        ],
+        "redirects": {}
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "field-invalid",
+      "path": "_redirects.yml"
+    },
+    {
+      "code": "field-invalid",
+      "path": "guide/start/wrong.md"
+    }
+  ]
+}
