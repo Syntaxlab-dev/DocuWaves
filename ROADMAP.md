@@ -150,3 +150,14 @@ Effort: **S** up to a day, **M** two to five days, **L** more than a week.
 | ✅ | Icons from one consistent set for categories and projects, as an alternative to emoji | M |
 | ✅ | An accessibility pass: focus rings, WCAG AA contrast, skip link, labels, an automated axe check in CI | M |
 | ✅ | Admin and editor usable on tablets and phones | M |
+
+## v3.0: a new face, and simpler to use
+
+| | Item | Effort |
+|---|---|---|
+| ✅ | A palette taken from the logo, one set of tones for light and dark, shipped fonts | M |
+| ✅ | Reading view: contents rail, one search, downloads in one menu, a home page with a face | L |
+| ✅ | Admin area with a sidebar: five entries for the daily work, everything else under Settings | L |
+| ✅ | Ctrl+K in the admin area: open any page, area or action by typing | M |
+| ✅ | "New page" from anywhere, with the category made on the spot | M |
+| ✅ | Editor: Save and Publish always in view, properties beside the text, project tools in one menu | M |

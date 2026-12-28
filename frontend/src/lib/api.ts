@@ -530,6 +530,18 @@ export interface MfaStatus {
 
 /** One commit to the content repo, for the admin activity feed (backend
  *  services/activity.py). */
+export interface FoundPage {
+  page_id: number;
+  title: string;
+  slug: string;
+  language: string;
+  category_id: number;
+  category_name: string;
+  project_slug: string;
+  project_name: string;
+  published: boolean;
+}
+
 export interface ActivityEntry {
   sha: string;
   date: string;
@@ -1319,6 +1331,8 @@ export const api = {
     request<{ cancelled: boolean }>(`/api/admin/pages/${pageId}/schedule`, { method: "DELETE" }),
   adminLog: (limit = 100, before?: number) =>
     request<{ entries: AdminLogEntry[] }>(`/api/admin/log?limit=${limit}${before ? `&before=${before}` : ""}`),
+  /** Pages by title for the command palette, drafts included. */
+  adminFindPages: (q: string) => request<{ pages: FoundPage[] }>(`/api/admin/find?q=${encodeURIComponent(q)}`),
   adminActivity: (limit = 50) => request<{ entries: ActivityEntry[] }>(`/api/admin/activity?limit=${limit}`),
   adminReviewDue: () => request<{ pages: ReviewDuePage[]; count: number }>("/api/admin/review-due"),
   adminSearchGaps: () =>

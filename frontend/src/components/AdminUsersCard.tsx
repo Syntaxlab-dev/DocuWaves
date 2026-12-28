@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { FolderKey, KeyRound, ShieldOff, Trash2 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, ApiError, type Project, type ProjectRole, type Role, type User } from "@/lib/api";
@@ -30,7 +31,7 @@ import { askConfirm } from "@/components/ConfirmDialog";
  *   that only says "are you sure?" asks a question the reader has no way to
  *   answer.
  */
-export function AdminUsersCard({ onClose, onSelfChanged }: { onClose: () => void; onSelfChanged: () => void }) {
+export function AdminUsersCard({ onSelfChanged }: { onSelfChanged: () => void }) {
   const { t, lang: uiLang } = useI18n();
   const [users, setUsers] = useState<User[] | null>(null);
   const [roles, setRoles] = useState<Role[]>(["reader", "viewer", "editor", "admin"]);
@@ -162,15 +163,10 @@ export function AdminUsersCard({ onClose, onSelfChanged }: { onClose: () => void
   }
 
   return (
+    <>
+      <PageHeader title={t("users.title")} description={t("users.intro")} />
     <Card className="mb-4">
-      <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle>{t("users.title")}</CardTitle>
-        <Button variant="ghost" size="sm" onClick={onClose}>
-          {t("common.back")}
-        </Button>
-      </CardHeader>
-      <CardContent>
-        <p className="mb-3 text-sm text-[var(--muted)]">{t("users.intro")}</p>
+      <CardContent className="pt-5">
 
         <dl className="mb-4 grid gap-1 text-xs text-[var(--muted)] sm:grid-cols-2 lg:grid-cols-4">
           {roles.map((role) => (
@@ -344,5 +340,6 @@ export function AdminUsersCard({ onClose, onSelfChanged }: { onClose: () => void
         </form>
       </CardContent>
     </Card>
+    </>
   );
 }

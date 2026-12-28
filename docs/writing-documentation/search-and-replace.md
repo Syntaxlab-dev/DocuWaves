@@ -4,7 +4,7 @@ published: true
 title: Search and replace
 ---
 
-The product was renamed, a command changed its name, a link moved: **Search and replace**, in the bar above a project's categories, changes the text of many pages at once.
+The product was renamed, a command changed its name, a link moved: **Search and replace**, in the **Tools** menu of an open project, changes the text of many pages at once.
 
 1. Enter what to find and what to put in its place, and press **Search**.
 2. Every page with a match is listed, with how many and a few words around each one, the match struck through and the replacement next to it. Every page is ticked.

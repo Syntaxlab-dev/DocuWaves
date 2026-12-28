@@ -5,7 +5,8 @@ import { toast } from "sonner";
 import { Plus, Trash2, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import {
   api,
   ApiError,
@@ -48,7 +49,7 @@ const THEMES: { id: string; accent: string; appearance: SiteAppearance }[] = [
  *  The whole form edits a local draft and shows it in the preview above the
  *  fields; nothing reaches the live site until Save, at which point the site
  *  context is reloaded so the surrounding admin header updates too. */
-export function BrandingCard({ isDark, onClose }: { isDark: boolean; onClose: () => void }) {
+export function BrandingCard({ isDark }: { isDark: boolean }) {
   const { t, lang: uiLang } = useI18n();
   const { reload } = useSite();
   const [draft, setDraft] = useState<SiteBranding | null>(null);
@@ -111,12 +112,10 @@ export function BrandingCard({ isDark, onClose }: { isDark: boolean; onClose: ()
   }
 
   return (
+    <>
+      <PageHeader title={t("admin.branding")} description={t("admin.brandingIntro")} />
     <Card className="mb-4">
-      <CardHeader>
-        <CardTitle className="text-base font-semibold text-[var(--ink)]">{t("admin.branding")}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <p className="mb-4 text-sm text-[var(--muted)]">{t("admin.brandingIntro")}</p>
+      <CardContent className="pt-5">
 
         {!draft ? (
           <SkeletonLines rows={4} label={t("common.loading")} />
@@ -271,14 +270,12 @@ export function BrandingCard({ isDark, onClose }: { isDark: boolean; onClose: ()
               <Button onClick={onSave} disabled={saving}>
                 {t("admin.save")}
               </Button>
-              <Button variant="outline" onClick={onClose}>
-                {t("admin.cancel")}
-              </Button>
             </div>
           </div>
         )}
       </CardContent>
     </Card>
+    </>
   );
 }
 

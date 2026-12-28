@@ -673,6 +673,10 @@ body {
     pointer-events: none;
   }
 }
+.tree-actions > div > button { width: 1.5rem; height: 1.5rem; }
+/* While its menu is open the button stays, and the menu lies over the rows
+   that follow. */
+.group .tree-actions:has([aria-expanded="true"]) { opacity: 1 !important; pointer-events: auto !important; z-index: 30; }
 
 /* ---- Reading (v2.2) ---- */
 
@@ -782,6 +786,12 @@ html[data-reader-font="serif"] .markdown-body :is(code, pre) { font-family: var(
 /* A card that is a link: it rises a little and takes the accent's edge. */
 .lift { transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease; }
 .lift:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: var(--shadow); }
+
+.dialog::backdrop { background: rgb(6 13 26 / 0.55); }
+
+/* On the admin's dark ground the usual focus ring would be the light
+   scheme's dark blue. */
+.admin-sidebar { --accent: var(--deep-accent); --accent-ink: var(--deep-base); --border: var(--deep-border); --muted: var(--deep-muted); --ink: var(--deep-ink); }
 
 .pop-in { animation: pop-in 120ms ease-out; transform-origin: top; }
 @keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.985); } }
@@ -913,6 +923,12 @@ html:not(.dark) .hljs-deletion { color: #82071e; background-color: #ffebe9; }
 @media (max-width: 639.98px) { [data-header="accent"] .site-header .site-header-field { color: inherit; } }
 
 /* ---- Editor: full-screen writing (v2.3) ----------------------------------- */
+/* The visual editor's own toolbar sticks right under the save bar -- which
+   on narrow screens sits under the admin's top bar. */
+.visual-toolbar { top: 7rem; }
+@media (min-width: 64rem) { .visual-toolbar { top: 3.5rem; } }
+.editor-focus .visual-toolbar { top: 3.5rem; }
+
 .editor-focus {
   position: fixed; inset: 0; z-index: 60; overflow-y: auto;
   background: var(--bg);

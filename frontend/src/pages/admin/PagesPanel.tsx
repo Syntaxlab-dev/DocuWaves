@@ -253,9 +253,9 @@ export function PagesPanel({
   return (
     <div>
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-medium uppercase tracking-wide text-[var(--muted)]">{t("admin.pages")}</h2>
+        <h2 className="text-lg font-semibold">{t("admin.pages")}</h2>
         {!readOnly && (
-          <Button variant="outline" size="sm" onClick={() => onEdit({ kind: "new" })}>
+          <Button size="sm" onClick={() => onEdit({ kind: "new" })}>
             <Plus className="h-3.5 w-3.5" />
             {t("admin.newPage")}
           </Button>
@@ -300,9 +300,9 @@ export function PagesPanel({
           </Button>
         </div>
       )}
-      <div className="mt-2 flex flex-col divide-y divide-[var(--border)] rounded-lg border border-[var(--border)]">
+      <div className="mt-3 flex flex-col divide-y divide-[var(--border)] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
         {!readOnly && groups.length > 1 && (
-          <label className="flex items-center gap-2 px-3 py-1.5 text-xs text-[var(--muted)]">
+          <label className="flex items-center gap-3 px-4 py-2 text-sm text-[var(--muted)]">
             <input
               type="checkbox"
               checked={allSelected}
@@ -357,7 +357,7 @@ export function PagesPanel({
                 e.preventDefault();
                 nudge(group.slug, e.key === "ArrowUp" ? -1 : 1);
               }}
-              className={`group relative flex items-center gap-2 px-3 py-2 text-sm hover:bg-[var(--surface-2)] ${
+              className={`group relative flex items-center gap-3 px-4 py-3 hover:bg-[var(--surface-2)] ${
                 dragSlug === group.slug ? "opacity-50" : ""
               }`}
             >
@@ -369,7 +369,7 @@ export function PagesPanel({
               )}
               {!readOnly && (
                 <GripVertical
-                  className="hover-reveal drag-grip h-3.5 w-3.5 shrink-0 cursor-grab text-[var(--muted)]"
+                  className="hover-reveal drag-grip absolute left-0.5 h-3.5 w-3.5 cursor-grab text-[var(--muted)]"
                   aria-hidden="true"
                 >
                   <title>{t("dnd.dragHint")}</title>
@@ -388,7 +388,7 @@ export function PagesPanel({
                 onClick={() => onEdit({ kind: "page", slug: group.slug, language: primary.language })}
                 className="min-w-0 flex-1 text-left"
               >
-                <span className="block truncate">{group.title}</span>
+                <span className="block truncate font-medium">{group.title}</span>
                 {(() => {
                   // The newest change across the page's languages.
                   const last = [...group.variants.values()]

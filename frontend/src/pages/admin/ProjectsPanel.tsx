@@ -10,16 +10,9 @@ import {
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
-import {
-  ArrowDown,
-  ArrowUp,
-  ImagePlus,
-  Pencil,
-  Plus,
-  Trash2,
-  X,
-} from "lucide-react";
+import { ImagePlus, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { RowActions } from "./RowActions";
 import { askConfirm } from "@/components/ConfirmDialog";
 import { Input } from "@/components/ui/input";
 import { PrivateBadge } from "@/components/PrivateBadge";
@@ -368,7 +361,7 @@ export function ProjectsPanel({
   return (
     <div>
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-medium uppercase tracking-wide text-[var(--muted)]">{t("admin.projects")}</h2>
+        <h2 className="px-2 text-sm font-semibold">{t("admin.projects")}</h2>
         {!readOnly && (
           <Button
             variant="ghost"
@@ -377,7 +370,8 @@ export function ProjectsPanel({
               setShowForm((v) => !v);
               setEditingId(null);
             }}
-            aria-label="add"
+            aria-label={t("admin.newProject")}
+            title={t("admin.newProject")}
           >
             <Plus className="h-4 w-4" />
           </Button>
@@ -399,7 +393,7 @@ export function ProjectsPanel({
           <div key={p.id}>
             <div
               className={`group relative flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm ${
-                selected?.id === p.id ? "bg-[var(--accent-soft)]" : "hover:bg-[var(--surface-2)]"
+                selected?.id === p.id ? "bg-[var(--accent-soft)] font-medium text-[var(--accent)]" : "hover:bg-[var(--surface-2)]"
               }`}
             >
               <button
@@ -414,36 +408,16 @@ export function ProjectsPanel({
                 {p.private && <PrivateBadge compact />}
               </button>
               {!readOnly && (
-                <span className="hover-reveal tree-actions flex items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-6 w-6"
-                    aria-label={t("admin.edit")}
-                    onClick={() => {
-                      setShowForm(false);
-                      setEditingId((current) => (current === p.id ? null : p.id));
-                    }}
-                  >
-                    <Pencil className="h-3 w-3" />
-                  </Button>
-                  <Button variant="ghost" size="icon" className="h-6 w-6" aria-label={t("dnd.moveUp")} disabled={i === 0} onClick={() => api.adminMoveProject(p.id, -1).then(() => onChanged())}>
-                    <ArrowUp className="h-3 w-3" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-6 w-6"
-                    aria-label={t("dnd.moveDown")}
-                    disabled={i === projects.length - 1}
-                    onClick={() => api.adminMoveProject(p.id, 1).then(() => onChanged())}
-                  >
-                    <ArrowDown className="h-3 w-3" />
-                  </Button>
-                  <Button variant="ghost" size="icon" className="h-6 w-6" aria-label={t("admin.delete")} onClick={() => onDelete(p.id)}>
-                    <Trash2 className="h-3 w-3" />
-                  </Button>
-                </span>
+                <RowActions
+                  first={i === 0}
+                  last={i === projects.length - 1}
+                  onEdit={() => {
+                    setShowForm(false);
+                    setEditingId((current) => (current === p.id ? null : p.id));
+                  }}
+                  onMove={(step) => void api.adminMoveProject(p.id, step).then(() => onChanged())}
+                  onDelete={() => void onDelete(p.id)}
+                />
               )}
             </div>
             {editingId === p.id && (

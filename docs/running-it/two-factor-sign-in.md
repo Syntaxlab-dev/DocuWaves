@@ -30,7 +30,7 @@ can create a new set at any time, and the old set stops working when you do.
 
 ## Turning it on
 
-Open **Account** in the admin area. Under *Two-factor sign-in*:
+Click your name in the admin sidebar to open **Account**. Under *Two-factor sign-in*:
 
 - **Add key**, optionally with a name such as "YubiKey 5C". The browser asks
   you to touch the key or confirm with your fingerprint.

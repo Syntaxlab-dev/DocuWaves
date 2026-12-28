@@ -4,7 +4,7 @@ published: true
 title: The admin log
 ---
 
-**Log**, in the admin area's header, lists what administrators changed
+**Log**, under **Settings** in the admin area, lists what administrators changed
 about the instance itself, newest first:
 
 - accounts created, deleted, given another role or other

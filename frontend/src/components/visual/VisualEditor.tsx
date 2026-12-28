@@ -373,7 +373,7 @@ const VisualEditor = forwardRef<VisualEditorHandle, Props>(function VisualEditor
         <div
           role="toolbar"
           aria-label={t("visual.toolbar")}
-          className="sticky top-0 z-10 flex flex-wrap items-center gap-1 border-b border-[var(--border)] bg-[var(--surface)] px-2 py-1.5"
+          className="visual-toolbar sticky z-10 flex flex-wrap items-center gap-1 border-b border-[var(--border)] bg-[var(--surface)] px-2 py-1.5"
         >
           {groups.map((group, i) => (
             <div key={i} className="flex items-center gap-0.5 border-r border-[var(--border)] pr-1 last:border-r-0">

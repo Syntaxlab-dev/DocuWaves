@@ -14,7 +14,7 @@ under `docs/`.
 
 ## Setting it up
 
-**1. A sync token.** In the admin area, **API tokens** → scope **Sync**, and
+**1. A sync token.** In the admin area, **Settings** → **API tokens** → scope **Sync**, and
 pick the project (create the project first if it is new). A sync token can
 replace that one project's content and do nothing else — not another
 project, not the [MCP endpoint](/p/docuwaves/pages/the-mcp-endpoint), not

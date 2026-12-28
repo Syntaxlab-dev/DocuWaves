@@ -6,7 +6,7 @@ title: API tokens and scopes
 
 ## Creating one
 
-Admin area → **API tokens** → give it a name, pick a scope, optionally set an expiry date → **Create token**.
+Admin area → **Settings** → **API tokens** → give it a name, pick a scope, optionally set an expiry date → **Create token**.
 
 The value (`dwt_…`) is shown **exactly once**, right there, and is never recoverable. Only a SHA-256 hash of it is stored. Lose it and you make a new one.
 

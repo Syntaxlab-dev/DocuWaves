@@ -29,7 +29,7 @@ entirely — the live page never had them.
 
 ## What reviewers do
 
-**Approvals** in the admin header lists everything waiting, with a counter.
+**Approvals** in the admin sidebar lists everything waiting, with a counter.
 An entry opens the page in its editor, where the review panel shows:
 
 - who submitted it, when, and their note,

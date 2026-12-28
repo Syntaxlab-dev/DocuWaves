@@ -5,7 +5,8 @@ import { toast } from "sonner";
 import { AlertTriangle, Copy, KeyRound, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import { api, ApiError, type ApiToken, type Project } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { askConfirm } from "@/components/ConfirmDialog";
@@ -30,7 +31,7 @@ import { SkeletonLines } from "@/components/Skeleton";
  *    those words, and appears the moment "read and write" is picked rather
  *    than being a paragraph above the form nobody reads.
  */
-export function ApiTokensCard({ projects, onClose }: { projects: Project[]; onClose: () => void }) {
+export function ApiTokensCard({ projects }: { projects: Project[] }) {
   const { t } = useI18n();
   const [tokens, setTokens] = useState<ApiToken[] | null>(null);
   const [name, setName] = useState("");
@@ -96,15 +97,10 @@ export function ApiTokensCard({ projects, onClose }: { projects: Project[]; onCl
   const endpointUrl = `${window.location.origin}/api/mcp`;
 
   return (
+    <>
+      <PageHeader title={t("admin.tokens")} description={t("admin.tokensIntro")} />
     <Card className="mb-4">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base font-semibold text-[var(--ink)]">
-          <KeyRound className="h-4 w-4" aria-hidden="true" />
-          {t("admin.tokens")}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <p className="text-sm text-[var(--muted)]">{t("admin.tokensIntro")}</p>
+      <CardContent className="flex flex-col gap-4 pt-5">
         {/* Said here rather than only in the README: this is the moment
             someone is about to hand a token to an assistant, and "will this
             cost me anything" is the question they actually have. Stating the
@@ -232,11 +228,9 @@ export function ApiTokensCard({ projects, onClose }: { projects: Project[]; onCl
           <p className="text-xs text-[var(--muted)]">{t("admin.tokenExpiresHint")}</p>
         </form>
 
-        <Button variant="outline" className="self-start" onClick={onClose}>
-          {t("admin.cancel")}
-        </Button>
       </CardContent>
     </Card>
+    </>
   );
 }
 

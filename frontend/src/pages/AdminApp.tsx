@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { contentPath, parseContentPath } from "@/pages/admin/contentPath";
 import { Link, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { toast } from "sonner";
-import { ChevronRight, Moon, Sun, Menu, X } from "lucide-react";
+import { ChevronRight, FilePlus2, Menu, Plus, Search, X } from "lucide-react";
+import { EntityIcon } from "@/components/EntityIcon";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/ui/page-header";
 import { AdminInsightsCard } from "@/components/AdminInsightsCard";
 import { AdminDiagnosticsCard } from "@/components/AdminDiagnosticsCard";
 import { UpdateNotice } from "@/components/UpdateNotice";
@@ -16,7 +18,6 @@ import { SnippetsCard } from "@/components/SnippetsCard";
 import { ReplaceCard } from "@/components/ReplaceCard";
 import { ImportCard } from "@/components/ImportCard";
 import { SyncBanner } from "@/components/SyncBanner";
-import { UiLanguageToggle } from "@/components/UiLanguageToggle";
 import { ReviewQueueCard } from "@/components/ReviewWorkflow";
 import {
   api,
@@ -29,9 +30,9 @@ import {
 } from "@/lib/api";
 import { useAuth, usePermissions } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
-import { logoForTheme, markForSite, useDocumentTitle, useSite } from "@/lib/site";
+import { logoForTheme, useDocumentTitle, useSite } from "@/lib/site";
 import { applyTheme, getPreferredTheme } from "@/lib/theme";
-import { RepoStatusBar } from "./admin/RepoStatus";
+import { needsAttention, RepoStatusBar } from "./admin/RepoStatus";
 import { AccountCard } from "./admin/AccountCard";
 import { ApiTokensCard } from "./admin/ApiTokensCard";
 import { BrandingCard } from "./admin/BrandingCard";
@@ -40,11 +41,24 @@ import { ProjectsPanel } from "./admin/ProjectsPanel";
 import { CategoriesPanel } from "./admin/CategoriesPanel";
 import { type EditorTarget, PagesPanel } from "./admin/PagesPanel";
 import { PageEditor } from "./admin/PageEditor";
-import { AdminNav, panelFromPath } from "./admin/AdminNav";
+import { AdminSidebar } from "./admin/AdminSidebar";
+import { panelFromPath } from "./admin/areas";
+import { CommandPalette, useCommandPaletteShortcut } from "./admin/CommandPalette";
+import { NewPageDialog, type NewPageStart } from "./admin/NewPageDialog";
+import { SettingsHome } from "./admin/SettingsHome";
 import { Dashboard, type OpenTarget } from "./admin/Dashboard";
 
+/** Waits for the site's branding: the editor's address leaves the language
+ *  out on a single-language site, and opening it before the languages are
+ *  known asked the server for one it doesn't have -- an empty editor where
+ *  the page's text should have been. */
 export function AdminApp() {
-  const { t, lang, setLang } = useI18n();
+  const { ready } = useSite();
+  return ready ? <AdminShell /> : null;
+}
+
+function AdminShell() {
+  const { t } = useI18n();
   const { refresh } = useAuth();
   const { site } = useSite();
   const [isDark, setIsDark] = useState(getPreferredTheme() === "dark");
@@ -64,7 +78,7 @@ export function AdminApp() {
   const [editing, setEditing] = useState<EditorTarget | null>(null);
   // The admin's areas (Branding, Accounts, Insights, ...): ONE at a time,
   // shown in place of the content, each at its own address under /admin/
-  // (AdminNav). Closing one -- its ×, Escape -- goes back to /admin.
+  // (areas.ts). Escape goes back to /admin.
   const location = useLocation();
   const navigate = useNavigate();
   const panel = panelFromPath(location.pathname);
@@ -73,7 +87,6 @@ export function AdminApp() {
   // and its unsaved text survive a look at any other area.
   const isContent = location.pathname.replace(/\/+$/, "").startsWith("/admin/content");
   const showDashboard = panel === null && !isContent;
-  const closePanel = () => navigate("/admin");
   const toContent = () => {
     if (!isContent) navigate("/admin/content");
   };
@@ -89,10 +102,15 @@ export function AdminApp() {
   // re-read after every save so it never claims work that was just done.
   const showReviews = panel === "reviews";
   const showImport = panel === "import";
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const openPalette = useCallback(() => setPaletteOpen(true), []);
+  useCommandPaletteShortcut(openPalette);
   useEffect(() => {
     if (!panel) return;
     window.scrollTo({ top: 0 });
     const onKey = (event: globalThis.KeyboardEvent) => {
+      // Escape closing a window over the area must not close the area too.
+      if (event.defaultPrevented || document.querySelector('[aria-modal="true"], dialog[open]')) return;
       if (event.key === "Escape") navigate("/admin");
     };
     window.addEventListener("keydown", onKey);
@@ -172,7 +190,7 @@ export function AdminApp() {
     }
     setSelectedCategory(category);
     setEditing(
-      category && want.page ? { kind: "page", slug: want.page, language: want.lang || site.default_language } : null,
+      category && want.page ? { kind: "page", slug: want.page, language: knownLanguage(want.lang) } : null,
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname, location.search, pops]);
@@ -250,28 +268,42 @@ export function AdminApp() {
     setOpening(null);
   }, [categories, opening]);
 
-  /** A page started from the gaps radar: the search words become its title.
-   *  The category is the author's choice -- the radar knows what readers
-   *  looked for, not where it belongs -- so the editor opens once one is
-   *  picked. */
-  const [newPage, setNewPage] = useState<{ title: string; body?: string } | null>(null);
+  /** The "new page" window, or null. Also how a gap from the radar becomes
+   *  a page: the search words arrive as its title, and where it belongs is
+   *  the author's choice -- the radar knows what readers looked for, not
+   *  that. */
+  const [starting, setStarting] = useState<NewPageStart | null>(null);
+  const writable = projects.filter((p) => !p.source && canWriteProject(p.slug));
+  const startPage = (title = "") =>
+    setStarting({ title, projectSlug: selectedProject?.slug, categoryId: selectedCategory?.id });
   function startPageFromGap(title: string, projectSlug: string, body?: string) {
-    const project = projects.find((p) => p.slug === projectSlug) ?? selectedProject;
-    const nice = title.charAt(0).toUpperCase() + title.slice(1);
+    setStarting({ title: title.charAt(0).toUpperCase() + title.slice(1), projectSlug, body });
+  }
+  /** Chosen in that window: opened once the project's categories (one of
+   *  them possibly just created) have loaded. */
+  const [newPage, setNewPage] = useState<{ title: string; body?: string; categoryId: number } | null>(null);
+  function createPage({ title, body, project, categoryId }: { title: string; body?: string; project: Project; categoryId: number }) {
+    setStarting(null);
     toContent();
     setEditing(null);
     setSelectedCategory(null);
-    if (project && project.id !== selectedProject?.id) setSelectedProject(project);
-    setNewPage({ title: nice, body });
-    toast.info(
-      (project ? t("gaps.pickCategory") : t("gaps.pickProject")).replace("{title}", nice),
-    );
+    setNewPage({ title, body, categoryId });
+    if (project.id !== selectedProject?.id) setSelectedProject(project);
+    else {
+      // A frozen version may be on screen; new pages go into the working one.
+      const target = versions?.writable ?? viewing;
+      if (viewing !== target) setViewing(target);
+      else loadCategories(project.id, target);
+    }
   }
   useEffect(() => {
-    if (newPage === null || !selectedCategory) return;
+    if (!newPage) return;
+    const category = categories.find((c) => c.id === newPage.categoryId);
+    if (!category) return;
+    setSelectedCategory(category);
     setEditing({ kind: "new", title: newPage.title, body: newPage.body });
     setNewPage(null);
-  }, [newPage, selectedCategory]);
+  }, [newPage, categories]);
 
   function loadRepoStatus() {
     api.contentRepoStatus().then(setRepoStatus);
@@ -321,11 +353,23 @@ export function AdminApp() {
   }
   useEffect(loadProjects, []);
 
+  /** An address may name a language this site doesn't have (any more): then
+   *  the page opens in the default one instead of as an empty translation
+   *  that could never be saved. */
+  function knownLanguage(code: string): string {
+    return site.languages.includes(code) ? code : site.default_language;
+  }
+
+  const categoriesAsked = useRef(0);
   function loadCategories(projectId: number, version: string, selectSlug?: string) {
     // Same reasoning as loadProjects() above: renaming a category moves its
     // directory, so the row it had is gone and the selection has to follow
     // the new slug.
+    const asked = ++categoriesAsked.current;
     api.adminListCategories(projectId, version || undefined).then((r) => {
+      // A slower answer to an earlier question would bring back an older
+      // list, and drop the category that was created and picked since.
+      if (asked !== categoriesAsked.current) return;
       setCategories(r.categories);
       const arriving = restore.current;
       if (arriving?.category) {
@@ -333,7 +377,7 @@ export function AdminApp() {
         const category = r.categories.find((c) => c.slug === arriving.category);
         setSelectedCategory(category ?? null);
         if (category && arriving.page) {
-          setEditing({ kind: "page", slug: arriving.page, language: arriving.lang || site.default_language });
+          setEditing({ kind: "page", slug: arriving.page, language: knownLanguage(arriving.lang) });
         }
         return;
       }
@@ -404,95 +448,123 @@ export function AdminApp() {
     await refresh();
   }
 
+  const repoTrouble = needsAttention(repoStatus);
   const [menuOpen, setMenuOpen] = useState(false);
   // A new address closes the phone menu: whatever was picked is now showing.
   useEffect(() => setMenuOpen(false), [location.pathname]);
-  const nav = <AdminNav isAdmin={isAdmin} canWrite={canWrite} reviewCount={reviewCount} />;
+  const sidebar = (
+    <AdminSidebar
+      isAdmin={isAdmin}
+      canWrite={canWrite}
+      canCreate={canWriteSomewhere}
+      reviewCount={reviewCount}
+      isDark={isDark}
+      logoUrl={logoForTheme(site, true)}
+      onSearch={() => {
+        setMenuOpen(false);
+        openPalette();
+      }}
+      onNewPage={() => {
+        setMenuOpen(false);
+        startPage();
+      }}
+      onToggleTheme={toggleTheme}
+      onLogout={() => void onLogout()}
+    />
+  );
 
   return (
-    <div className="min-h-screen">
-      <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)]">
-        <div className="flex items-center gap-3 px-4 py-3">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="lg:hidden"
-            aria-expanded={menuOpen}
-            aria-controls="admin-menu"
-            aria-label={menuOpen ? t("nav.closeMenu") : t("nav.openMenu")}
-            onClick={() => setMenuOpen((v) => !v)}
+    <div className="admin min-h-screen lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
+      {paletteOpen && (
+        <CommandPalette
+          isAdmin={isAdmin}
+          canWrite={canWrite}
+          canCreate={canWriteSomewhere}
+          onClose={() => setPaletteOpen(false)}
+          onOpenPage={openReview}
+          onNewPage={startPage}
+          onToggleTheme={toggleTheme}
+        />
+      )}
+      {starting && (
+        <NewPageDialog start={starting} projects={writable} onClose={() => setStarting(null)} onCreate={createPage} />
+      )}
+
+      {/* Narrow screens: a bar with the menu, the search and "new page". */}
+      <header className="sticky top-0 z-30 flex h-14 items-center gap-1 bg-[var(--deep)] px-2 text-[var(--deep-ink)] lg:hidden">
+        <button
+          type="button"
+          className="grid h-10 w-10 place-items-center rounded-lg hover:bg-[var(--deep-2)]"
+          aria-expanded={menuOpen}
+          aria-controls="admin-menu"
+          aria-label={menuOpen ? t("nav.closeMenu") : t("nav.openMenu")}
+          onClick={() => setMenuOpen((v) => !v)}
+        >
+          {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+        </button>
+        <Link to="/admin" className="min-w-0 flex-1 truncate font-bold">
+          {site.name}
+        </Link>
+        <button
+          type="button"
+          className="grid h-10 w-10 place-items-center rounded-lg hover:bg-[var(--deep-2)]"
+          aria-label={t("palette.title")}
+          onClick={openPalette}
+        >
+          <Search className="h-5 w-5" />
+        </button>
+        {canWriteSomewhere && (
+          <button
+            type="button"
+            className="grid h-10 w-10 place-items-center rounded-lg text-[var(--deep-accent)] hover:bg-[var(--deep-2)]"
+            aria-label={t("adminNav.newPage")}
+            onClick={() => startPage()}
           >
-            {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </Button>
-          <Link to="/admin" className="flex min-w-0 items-center gap-3">
-            {logoForTheme(site, isDark) ? (
-              <img src={logoForTheme(site, isDark)!} alt="" className="h-7 w-auto max-w-[10rem] object-contain" />
-            ) : (
-              <img src={markForSite(site)} alt="" className="h-7 w-7 shrink-0 object-contain" />
-            )}
-            <span className="truncate text-lg font-semibold">{site.name}</span>
-            <span className="hidden text-sm text-[var(--muted)] sm:inline">{t("nav.admin")}</span>
-          </Link>
-          <div className="ml-auto flex items-center gap-2">
-            <Link to="/" className="hidden text-sm text-[var(--accent)] sm:inline">
-              {t("nav.public")}
-            </Link>
-            <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label={t(isDark ? "nav.toLightMode" : "nav.toDarkMode")}>
-              {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </Button>
-            <UiLanguageToggle lang={lang} onChange={setLang} />
-            <Button variant="outline" size="sm" onClick={onLogout}>
-              {t("nav.logout")}
-            </Button>
-          </div>
-        </div>
+            <Plus className="h-5 w-5" />
+          </button>
+        )}
       </header>
 
-      <div className="flex">
-        {/* Wide screens: the areas as a sidebar, always there. */}
-        <aside className="sticky top-[57px] hidden h-[calc(100vh-57px)] w-56 shrink-0 overflow-y-auto border-r border-[var(--border)] bg-[var(--surface)] lg:block">
-          {nav}
-        </aside>
-        {/* Narrower: the same list as a drawer over the page. */}
+        {/* Wide screens: the sidebar, always there. */}
+        <aside className="sticky top-0 hidden h-screen lg:block">{sidebar}</aside>
+        {/* Narrower: the same as a drawer over the page. */}
         {menuOpen && (
-          <div className="fixed inset-0 top-[57px] z-20 lg:hidden">
+          <div className="fixed inset-0 top-14 z-40 lg:hidden">
             <button
               type="button"
               aria-label={t("nav.closeMenu")}
-              className="absolute inset-0 bg-black/30"
+              className="absolute inset-0 bg-black/50"
               onClick={() => setMenuOpen(false)}
             />
-            <div id="admin-menu" className="relative h-full w-64 overflow-y-auto border-r border-[var(--border)] bg-[var(--surface)]">
-              <Link to="/" className="mx-3 mt-4 block rounded-md px-2 py-1.5 text-sm text-[var(--accent)] hover:bg-[var(--surface-2)]">
-                {t("nav.public")}
-              </Link>
-              {nav}
+            <div id="admin-menu" className="docs-drawer relative h-full w-72 max-w-[85vw]">
+              {sidebar}
             </div>
           </div>
         )}
 
         <main className="min-w-0 flex-1">
-      <div className="mx-auto max-w-6xl px-4 py-6">
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
         {isAdmin && <UpdateNotice />}
         {showAccount && (
           <>
-            <AccountCard onClose={closePanel} />
+            <PageHeader title={t("admin.account")} description={t("settings.account")} />
+            <AccountCard />
             <TwoFactorCard />
             <NotificationsCard />
           </>
         )}
-        {showBranding && <BrandingCard isDark={isDark} onClose={closePanel} />}
-        {showTokens && <ApiTokensCard projects={projects} onClose={closePanel} />}
-        {showActivity && <ActivityCard onClose={closePanel} />}
-        {showLog && <AdminLogCard onClose={closePanel} />}
+        {panel === "settings" && <SettingsHome isAdmin={isAdmin} canWrite={canWrite} />}
+        {showBranding && <BrandingCard isDark={isDark} />}
+        {showTokens && <ApiTokensCard projects={projects} />}
+        {showActivity && <ActivityCard />}
+        {showLog && <AdminLogCard />}
         {showInsights && (
-          <AdminInsightsCard onClose={closePanel} onCreatePage={startPageFromGap} />
+          <AdminInsightsCard onCreatePage={startPageFromGap} />
         )}
-        {showDiagnostics && <AdminDiagnosticsCard onClose={closePanel} />}
+        {showDiagnostics && <AdminDiagnosticsCard />}
         {showImport && (
           <ImportCard
             projects={projects}
-            onClose={closePanel}
             onImported={(slug) => {
               toContent();
               setEditing(null);
@@ -509,19 +581,24 @@ export function AdminApp() {
         {showReviews && (
           <ReviewQueueCard
             refreshKey={reviewsKey}
-            onClose={closePanel}
             onOpen={(entry) => {
               openReview(entry);
             }}
           />
         )}
-        {showUsers && <AdminUsersCard onClose={closePanel} onSelfChanged={() => void refresh()} />}
+        {showUsers && <AdminUsersCard onSelfChanged={() => void refresh()} />}
 
         {/* The projects, categories and editor: hidden -- not unmounted --
             while an area is open, so an open editor and its unsaved text are
             exactly as they were when the area is closed again. */}
         {showDashboard && (
-          <Dashboard projects={projects} canWrite={canWrite} reviewsKey={reviewsKey} onOpen={openReview} />
+          <Dashboard
+            projects={projects}
+            canWrite={canWrite}
+            reviewsKey={reviewsKey}
+            onOpen={openReview}
+            onNewPage={canWriteSomewhere ? () => startPage() : undefined}
+          />
         )}
 
         <div hidden={!isContent}>
@@ -534,10 +611,11 @@ export function AdminApp() {
           </p>
         )}
 
-        <RepoStatusBar status={repoStatus} syncing={syncing} canSync={canWrite} onSync={onSyncNow} />
+        {repoTrouble && <RepoStatusBar status={repoStatus} syncing={syncing} canSync={canWrite} onSync={onSyncNow} />}
 
         {selectedProject && (
-          <nav aria-label={t("adminNav.breadcrumb")} className="mb-4 flex flex-wrap items-center gap-1 text-sm text-[var(--muted)]">
+          <div className="mb-3 flex items-start justify-between gap-2">
+          <nav aria-label={t("adminNav.breadcrumb")} className="flex min-h-8 min-w-0 flex-1 flex-wrap items-center gap-1 text-sm text-[var(--muted)]">
             <button
               type="button"
               className="hover:text-[var(--ink)]"
@@ -588,6 +666,26 @@ export function AdminApp() {
               </>
             )}
           </nav>
+            <VersionsBar
+              versions={versions}
+              viewing={viewing}
+              onView={(v) => {
+                setViewing(v);
+                setSelectedCategory(null);
+                setEditing(null);
+              }}
+              open={showVersions}
+              onToggle={() => setShowVersions((v) => !v)}
+              onToggleSnippets={() => setShowSnippets((v) => !v)}
+              onToggleReplace={contentReadOnly ? undefined : () => setShowReplace((v) => !v)}
+            />
+          </div>
+        )}
+        {editing === null && (
+          <h1 className="mb-6 flex items-center gap-3 text-3xl font-bold tracking-tight">
+            {(selectedCategory ?? selectedProject)?.icon && <EntityIcon icon={(selectedCategory ?? selectedProject)!.icon} />}
+            <span className="min-w-0 truncate">{(selectedCategory ?? selectedProject)?.name ?? t("admin.contentTitle")}</span>
+          </h1>
         )}
 
         {/* No "not connected" gate any more: there is always a content
@@ -596,12 +694,12 @@ export function AdminApp() {
         {/* While a page is open, the project and category columns step
             aside and the editor takes the width; the breadcrumb above
             leads back to them. */}
-        <div className={editing !== null ? "grid gap-4" : "grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)]"}>
+        <div className={editing !== null ? "grid gap-4" : "grid items-start gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]"}>
           {/* On a phone or tablet the tree and the page list can't sit
               side by side: once a category is picked, its pages take the
               screen and the breadcrumb leads back to the tree. */}
           {editing === null && (
-          <div className={selectedCategory ? "hidden lg:block" : undefined}>
+          <div className={`rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 ${selectedCategory ? "hidden lg:block" : ""}`}>
           <ProjectsPanel
             projects={projects}
             readOnly={!canWrite}
@@ -635,24 +733,12 @@ export function AdminApp() {
           )}
 
           <div className="min-w-0">
-            {!selectedProject && <p className="text-[var(--muted)]">{t("admin.selectProject")}</p>}
+            {!selectedProject && (
+              <PickPrompt text={t("admin.selectProject")} onNewPage={canWriteSomewhere ? () => startPage() : undefined} />
+            )}
 
             {selectedProject && (
               <>
-                <VersionsBar
-                  versions={versions}
-                  viewing={viewing}
-                  onView={(v) => {
-                    setViewing(v);
-                    setSelectedCategory(null);
-                    setEditing(null);
-                  }}
-                  open={showVersions}
-                  onToggle={() => setShowVersions((v) => !v)}
-                  onToggleSnippets={() => setShowSnippets((v) => !v)}
-                  onToggleReplace={contentReadOnly ? undefined : () => setShowReplace((v) => !v)}
-                />
-
                 {/* Freezing a release and deleting one are both writes, so
                     the card is not offered to a read-only account. The BAR
                     above it stays: which versions exist, and which one is
@@ -699,7 +785,12 @@ export function AdminApp() {
                     the pages of the one picked, or the page being edited. */}
                 <div>
                   <div>
-                    {!selectedCategory && <p className="text-[var(--muted)]">{t("admin.selectCategory")}</p>}
+                    {!selectedCategory && (
+                      <PickPrompt
+                        text={t(categories.length === 0 && !contentReadOnly ? "admin.firstCategory" : "admin.selectCategory")}
+                        onNewPage={categories.length > 0 && !contentReadOnly ? () => startPage() : undefined}
+                      />
+                    )}
 
                     {selectedCategory && editing === null && (
                       <PagesPanel
@@ -739,10 +830,36 @@ export function AdminApp() {
             )}
           </div>
         </div>
+        {/* Good news goes to the foot of the page: which branch and commit
+            this is matters when somebody looks for it, not on every visit.
+            Trouble is said at the top. */}
+        {!repoTrouble && (
+          <div className="mt-10">
+            <RepoStatusBar status={repoStatus} syncing={syncing} canSync={canWrite} onSync={onSyncNow} />
+          </div>
+        )}
         </div>
       </div>
         </main>
-      </div>
+    </div>
+  );
+}
+
+/** The right half of the content view while nothing is picked on the left:
+ *  what to do next, and the button that skips the picking. */
+function PickPrompt({ text, onNewPage }: { text: string; onNewPage?: () => void }) {
+  const { t } = useI18n();
+  return (
+    <div className="flex flex-col items-center rounded-xl border border-dashed border-[var(--border)] px-6 py-16 text-center">
+      <span className="grid h-14 w-14 place-items-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)]">
+        <FilePlus2 className="h-7 w-7" aria-hidden="true" />
+      </span>
+      <p className="mt-4 max-w-sm text-[var(--muted)]">{text}</p>
+      {onNewPage && (
+        <Button className="mt-5" onClick={onNewPage}>
+          <Plus className="h-4 w-4" aria-hidden="true" /> {t("adminNav.newPage")}
+        </Button>
+      )}
     </div>
   );
 }

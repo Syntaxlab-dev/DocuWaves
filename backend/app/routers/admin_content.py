@@ -42,6 +42,7 @@ from app.services import (
     docs_sync,
     importer,
     page_feedback_store,
+    page_finder,
     page_review,
     project_access,
     scheduled_publish,
@@ -1206,6 +1207,16 @@ def _review_action(action, *args):
 )
 def admin_activity(limit: int = activity.DEFAULT_LIMIT):
     return {"entries": activity.recent(limit)}
+
+
+@router.get(
+    "/find",
+    summary="Pages by title, drafts included",
+    description="For jumping to a page: every page of each project's working version whose title or slug holds all "
+    "words of `q`, best match first (at most 50).",
+)
+def admin_find_pages(q: str = "", limit: int = page_finder.DEFAULT_LIMIT):
+    return {"pages": page_finder.find(q, limit)}
 
 
 @router.get(

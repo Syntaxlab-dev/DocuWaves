@@ -759,7 +759,10 @@ export function PageEditor({
     setLanguage(code);
   }
 
-  async function onSave() {
+  /** `publish` overrides the published switch: the "Publish" button saves
+   *  and makes the page live in one step. */
+  async function onSave(publish?: boolean) {
+    const live = publish ?? published;
     // In the visual editor the latest keystrokes may not have reached
     // `content` yet (see VisualEditorHandle.markdown): take the text from
     // the editor itself, and make it the editor's state too.
@@ -781,7 +784,11 @@ export function PageEditor({
         });
         // Not in a project that needs approval: a new page there is a
         // draft until somebody approves it.
-        if (!reviewRequired) await api.adminPublishPage(created.id, published);
+        if (!reviewRequired) {
+          await api.adminPublishPage(created.id, live);
+          setPublished(live);
+          setLivePublished(live);
+        }
         setLoadedId(created.id);
         if (created.slug !== slug) justCreated.current = created.slug;
         setSlug(created.slug);
@@ -810,8 +817,9 @@ export function PageEditor({
         // Asked only when it changes anything: re-publishing a live page is
         // a no-op, and in a project that needs approval a draft cannot be
         // switched on here at all (the toggle says so).
-        if (published !== livePublished) await api.adminPublishPage(saved.id, published);
-        setLivePublished(published);
+        if (live !== livePublished) await api.adminPublishPage(saved.id, live);
+        setPublished(live);
+        setLivePublished(live);
         setLoadedId(saved.id);
         if (saved.review) setReview(saved.review);
         // May well be empty now: editing the body drops the review note.
@@ -1123,6 +1131,37 @@ export function PageEditor({
   return (
     <div className={focusMode ? `editor-focus${splitActive ? " is-split" : ""}` : undefined}>
       {editing && <ImageEditor file={editing.file} onDone={editing.done} />}
+      {/* What an author needs at any point of a long page: is it safe, and
+          the buttons that make it so. Stays at the top while the text
+          scrolls, instead of waiting under the last line. */}
+      <div
+        className={`editor-bar sticky z-20 mb-4 flex h-14 items-center gap-2 border-b border-[var(--border)] bg-[var(--bg)] ${
+          focusMode ? "top-0" : "top-14 lg:top-0"
+        }`}
+      >
+        <SaveState dirty={dirty} savedAt={savedAt} readOnly={readOnly} />
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <Button variant="ghost" onClick={onDone}>
+            {readOnly ? t("common.back") : t("admin.cancel")}
+          </Button>
+          {/* A draft goes live in one click. Not where an approval is what
+              publishes, and not once the switch at the side says
+              "Published" already: then saving does it. */}
+          {!readOnly && !livePublished && !published && !reviewRequired && (
+            <Button variant="soft" onClick={() => void onSave(true)} disabled={saving || !title.trim()}>
+              {t("admin.publishNow")}
+            </Button>
+          )}
+          {/* No Save at all on a frozen version, rather than one that errors:
+              the notice above the panels already says why, and the way to
+              correct an old page is a file edit in the content repo. */}
+          {!readOnly && (
+            <Button onClick={() => void onSave()} disabled={saving || !title.trim()}>
+              {t("admin.save")}
+            </Button>
+          )}
+        </div>
+      </div>
       {multilingual && (
         <div className="mb-3 flex flex-wrap items-center gap-1" aria-label={t("admin.pageLanguages")}>
           {site.languages.map((code) => {
@@ -1174,28 +1213,16 @@ export function PageEditor({
         />
       )}
 
-      <div className="flex items-center gap-2">
-        <Input
-          value={title}
-          disabled={readOnly}
-          onChange={(e) => {
-            setTitle(e.target.value);
-            setDirty(true);
-          }}
-          placeholder={t("admin.pageTitle")}
-          className="flex-1 text-base font-medium"
-        />
-        <button
-          type="button"
-          onClick={toggleProps}
-          aria-pressed={propsOpen}
-          title={t("editor.properties")}
-          aria-label={t("editor.properties")}
-          className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--muted)] hover:text-[var(--ink)] xl:flex"
-        >
-          {propsOpen ? <PanelRightClose className="h-4 w-4" aria-hidden="true" /> : <PanelRightOpen className="h-4 w-4" aria-hidden="true" />}
-        </button>
-      </div>
+      <Input
+        value={title}
+        disabled={readOnly}
+        onChange={(e) => {
+          setTitle(e.target.value);
+          setDirty(true);
+        }}
+        placeholder={t("admin.pageTitle")}
+        className="editor-title h-auto border-transparent bg-transparent px-0 py-1 text-3xl font-bold tracking-tight shadow-none"
+      />
 
       <div
         // Narrow screens: the text first, the properties after it (where
@@ -1207,11 +1234,11 @@ export function PageEditor({
       {!focusMode && (
         <aside
           aria-label={t("editor.properties")}
-          className={`order-last mt-4 flex flex-col gap-3 border-t border-[var(--border)] pt-3 xl:sticky xl:top-4 xl:mt-3 xl:rounded-lg xl:border xl:border-[var(--border)] xl:bg-[var(--surface)] xl:p-3 ${
+          className={`order-last mt-4 flex flex-col gap-4 border-t border-[var(--border)] pt-4 xl:sticky xl:top-[4.5rem] xl:mt-3 xl:rounded-xl xl:border xl:border-[var(--border)] xl:bg-[var(--surface)] xl:p-4 ${
             propsOpen ? "" : "xl:hidden"
           }`}
         >
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
+          <h2 className="font-semibold">
             {t("editor.properties")}
           </h2>
           <label className="flex flex-col gap-1 text-xs text-[var(--muted)]">
@@ -1409,6 +1436,16 @@ export function PageEditor({
         >
           {focusMode ? <Minimize2 className="h-4 w-4" aria-hidden="true" /> : <Maximize2 className="h-4 w-4" aria-hidden="true" />}
         </button>
+        <button
+          type="button"
+          onClick={toggleProps}
+          aria-pressed={propsOpen}
+          title={t("editor.properties")}
+          aria-label={t("editor.properties")}
+          className={`mb-1 hidden h-8 w-8 items-center justify-center self-center rounded-lg border border-[var(--border)] text-[var(--muted)] hover:text-[var(--ink)] ${focusMode ? "" : "xl:flex"}`}
+        >
+          {propsOpen ? <PanelRightClose className="h-4 w-4" aria-hidden="true" /> : <PanelRightOpen className="h-4 w-4" aria-hidden="true" />}
+        </button>
       </div>
 
       {/* Only while the body is empty, and gone for good once it isn't:
@@ -1450,23 +1487,6 @@ export function PageEditor({
           </Button>
           <span className="text-xs text-[var(--muted)]">{t("translate.hint")}</span>
         </div>
-      )}
-
-      {/* The uploader writes into the version being EDITED, so it has no
-          place on a frozen one -- and its "insert" would paste a snippet
-          into a textarea that can't be saved anyway. Nor on the history tab,
-          where there is no textarea to insert into at all. */}
-      {!readOnly && tab !== "history" && (
-        <ImagesPanel
-          projectSlug={projectSlug}
-          version={version}
-          reloadKey={assetsKey}
-          onInsert={(asset) =>
-            visualActive && tab === "edit"
-              ? visualRef.current?.insertImage(asset.markdown_path)
-              : insertSnippet(`![](${asset.markdown_path})`)
-          }
-        />
       )}
 
       {/* Progress, not a blocker: an upload is a round trip that ends in a
@@ -1617,70 +1637,71 @@ export function PageEditor({
         )}
       </div>
 
-      {tab !== "history" && <StatusBar content={content} dirty={dirty} savedAt={savedAt} readOnly={readOnly} />}
+      {tab !== "history" && <TextLength content={content} />}
 
-      {/* Below the text rather than beside the publish toggle: making a link
-          is something an author does once the draft is worth showing, which
-          is after they have written it, not before. Nothing on a frozen
-          version -- there is no draft in a released version to preview. */}
+      {/* The uploader writes into the version being EDITED, so it has no
+          place on a frozen one -- and its "insert" would paste a snippet
+          into a textarea that can't be saved anyway. Nor on the history tab,
+          where there is no textarea to insert into at all. */}
+      {!readOnly && tab !== "history" && (
+        <ImagesPanel
+          projectSlug={projectSlug}
+          version={version}
+          reloadKey={assetsKey}
+          onInsert={(asset) =>
+            visualActive && tab === "edit"
+              ? visualRef.current?.insertImage(asset.markdown_path)
+              : insertSnippet(`![](${asset.markdown_path})`)
+          }
+        />
+      )}
 
-      <div className="mt-3 flex gap-2">
-        {/* No Save at all on a frozen version, rather than one that errors:
-            the notice above the panels already says why, and the way to
-            correct an old page is a file edit in the content repo. */}
-        {!readOnly && (
-          <Button onClick={onSave} disabled={saving || !title.trim()}>
-            {t("admin.save")}
-          </Button>
-        )}
-        <Button variant="outline" onClick={onDone}>
-          {readOnly ? t("common.back") : t("admin.cancel")}
-        </Button>
-      </div>
       </div>
       </div>
     </div>
   );
 }
 
-/** One quiet line under the text: how long it is, and whether it is safe.
+/** One quiet line under the text: how long it is. */
+function TextLength({ content }: { content: string }) {
+  const { t, lang } = useI18n();
+  const words = wordCount(content);
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-3 text-xs text-[var(--muted)]" data-testid="editor-status">
+      <span>{t("editor.statusWords").replace("{n}", words.toLocaleString(lang))}</span>
+      <span aria-hidden="true">·</span>
+      <span>{t("editor.statusReading").replace("{n}", String(readingMinutes(words)))}</span>
+    </div>
+  );
+}
+
+/** Whether the text is safe, next to the buttons that save it.
  *  Re-renders every 30 s so "saved just now" ages by itself. */
-function StatusBar({
-  content,
-  dirty,
-  savedAt,
-  readOnly,
-}: {
-  content: string;
-  dirty: boolean;
-  savedAt: number | null;
-  readOnly: boolean;
-}) {
+function SaveState({ dirty, savedAt, readOnly }: { dirty: boolean; savedAt: number | null; readOnly: boolean }) {
   const { t, lang } = useI18n();
   const [, tick] = useState(0);
   useEffect(() => {
     const handle = window.setInterval(() => tick((n) => n + 1), 30_000);
     return () => window.clearInterval(handle);
   }, []);
-  const words = wordCount(content);
-  let state = "";
-  if (!readOnly && dirty) state = draftsAvailable() ? t("editor.statusUnsavedKept") : t("editor.statusUnsaved");
-  else if (!readOnly && savedAt) state = t("editor.statusSaved").replace("{when}", relativeTime(new Date(savedAt).toISOString(), lang));
+  if (readOnly || (!dirty && !savedAt)) return null;
+  const state = dirty
+    ? draftsAvailable()
+      ? t("editor.statusUnsavedKept")
+      : t("editor.statusUnsaved")
+    : t("editor.statusSaved").replace("{when}", relativeTime(new Date(savedAt!).toISOString(), lang));
   return (
-    <div
-      className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--muted)]"
-      data-testid="editor-status"
+    <span
+      role="status"
+      title={state}
+      className={`inline-flex min-w-0 items-center gap-2 text-sm ${dirty ? "text-[var(--warning)]" : "text-[var(--muted)]"}`}
     >
-      <span>{t("editor.statusWords").replace("{n}", words.toLocaleString(lang))}</span>
-      <span aria-hidden="true">·</span>
-      <span>{t("editor.statusReading").replace("{n}", String(readingMinutes(words)))}</span>
-      {state && (
-        <span role="status" className={`ml-auto inline-flex items-center gap-1.5 ${dirty ? "text-[var(--warning)]" : ""}`}>
-          <span className={`h-1.5 w-1.5 rounded-full ${dirty ? "bg-[var(--warning)]" : "bg-[var(--success)]"}`} aria-hidden="true" />
-          {state}
-        </span>
-      )}
-    </div>
+      <span
+        className={`h-2 w-2 shrink-0 rounded-full ${dirty ? "bg-[var(--warning)]" : "bg-[var(--success)]"}`}
+        aria-hidden="true"
+      />
+      <span className="truncate">{state}</span>
+    </span>
   );
 }
 

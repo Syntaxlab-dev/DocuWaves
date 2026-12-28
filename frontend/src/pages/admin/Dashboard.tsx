@@ -2,16 +2,20 @@ import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
+  Check,
   CircleCheckBig,
   Clock,
   Download,
-  ExternalLink,
   FolderPlus,
   History,
+  ListTodo,
+  Plus,
   SearchX,
   Sparkles,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import {
   api,
   type ActivityEntry,
@@ -74,12 +78,15 @@ export function Dashboard({
   canWrite,
   reviewsKey,
   onOpen,
+  onNewPage,
 }: {
   projects: Project[];
   canWrite: boolean;
   /** Changes after every save, so the counts never lag behind the work. */
   reviewsKey: number;
   onOpen: (target: OpenTarget) => void;
+  /** Absent for an account that may not write anywhere. */
+  onNewPage?: () => void;
 }) {
   const { t, lang } = useI18n();
   const [loaded, setLoaded] = useState(false);
@@ -110,12 +117,11 @@ export function Dashboard({
     };
   }, [reviewsKey]);
 
-  const stats: { label: string; value: number; to: string; icon: ComponentType<{ className?: string }> }[] = [
-    { label: t("dash.projects"), value: projects.length, to: "/admin/content", icon: FolderPlus },
+  const todo = [
     { label: t("dash.approvals"), value: reviews.length, to: "/admin/reviews", icon: CircleCheckBig },
     { label: t("dash.due"), value: due.length, to: "/admin/insights", icon: Clock },
     { label: t("dash.gaps"), value: gaps.length, to: "/admin/insights", icon: SearchX },
-  ];
+  ].filter((item) => item.value > 0);
 
   if (loaded && projects.length === 0) {
     return (
@@ -144,55 +150,19 @@ export function Dashboard({
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-2xl font-semibold">{t("dash.title")}</h1>
-        <div className="flex flex-wrap gap-2 text-sm">
-          <Link
-            to="/admin/content"
-            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 hover:bg-[var(--surface-2)]"
-          >
-            {t("dash.toContent")} <ArrowRight className="h-4 w-4" />
-          </Link>
-          <Link
-            to="/"
-            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 hover:bg-[var(--surface-2)]"
-          >
-            {t("nav.public")} <ExternalLink className="h-4 w-4" />
-          </Link>
-        </div>
-      </div>
+    <div>
+      <PageHeader title={t("dash.title")}>
+        {onNewPage && (
+          <Button onClick={onNewPage}>
+            <Plus className="h-4 w-4" aria-hidden="true" /> {t("adminNav.newPage")}
+          </Button>
+        )}
+      </PageHeader>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {stats.map((s) => (
-          <Link key={s.label} to={s.to} className="group">
-            <Card className="flex items-center gap-3 p-4 transition-colors group-hover:border-[var(--accent)]">
-              <s.icon className="h-5 w-5 shrink-0 text-[var(--accent)]" aria-hidden="true" />
-              <div className="min-w-0">
-                <p className="text-2xl font-semibold leading-tight">{loaded ? s.value : "–"}</p>
-                <p className="truncate text-xs text-[var(--muted)]">{s.label}</p>
-              </div>
-            </Card>
-          </Link>
-        ))}
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Section title={t("dash.waiting")} icon={CircleCheckBig} more={reviews.length > LIMIT ? "/admin/reviews" : undefined} loaded={loaded}>
-          {reviews.length === 0 ? (
-            <Empty text={t("dash.waitingNone")} />
-          ) : (
-            reviews.slice(0, LIMIT).map((r) => (
-              <Row
-                key={r.id}
-                title={r.title}
-                detail={`${r.project_name} · ${r.category_name} · ${r.submitted_by}`}
-                onClick={() => onOpen(r)}
-              />
-            ))
-          )}
-        </Section>
-
+      {/* What was being worked on, first and large: most visits continue
+          something. Beside it, only what really waits for somebody -- a
+          row of zeros says nothing four times. */}
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <Section title={t("dash.recent")} icon={History} more="/admin/activity" loaded={loaded}>
           {recent.length === 0 ? (
             <Empty text={t("dash.recentNone")} />
@@ -209,11 +179,47 @@ export function Dashboard({
           )}
         </Section>
 
-        <Section title={t("dash.dueTitle")} icon={Clock} more={due.length > LIMIT ? "/admin/insights" : undefined} loaded={loaded}>
-          {due.length === 0 ? (
-            <Empty text={t("dash.dueNone")} />
+        <Section title={t("dash.todo")} icon={ListTodo} loaded={loaded}>
+          {todo.length === 0 ? (
+            <li className="flex flex-col items-center px-5 py-9 text-center">
+              <span className="grid h-12 w-12 place-items-center rounded-full bg-[var(--success-soft)] text-[var(--success)]">
+                <Check className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <span className="mt-3 font-medium">{t("dash.allDone")}</span>
+            </li>
           ) : (
-            due.slice(0, LIMIT).map((d) => (
+            todo.map((item) => (
+              <li key={item.label}>
+                <Link to={item.to} className="group flex items-center gap-3 px-5 py-3.5 hover:bg-[var(--surface-2)]">
+                  <item.icon className="h-4 w-4 shrink-0 text-[var(--muted)]" aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  <span className="text-lg font-bold tabular-nums">{item.value}</span>
+                  <ArrowRight
+                    className="h-4 w-4 shrink-0 text-[var(--muted)] transition-transform group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                  />
+                </Link>
+              </li>
+            ))
+          )}
+        </Section>
+
+        {reviews.length > 0 && (
+          <Section title={t("dash.waiting")} icon={CircleCheckBig} more={reviews.length > LIMIT ? "/admin/reviews" : undefined} loaded>
+            {reviews.slice(0, LIMIT).map((r) => (
+              <Row
+                key={r.id}
+                title={r.title}
+                detail={`${r.project_name} · ${r.category_name} · ${r.submitted_by}`}
+                onClick={() => onOpen(r)}
+              />
+            ))}
+          </Section>
+        )}
+
+        {due.length > 0 && (
+          <Section title={t("dash.dueTitle")} icon={Clock} more={due.length > LIMIT ? "/admin/insights" : undefined} loaded>
+            {due.slice(0, LIMIT).map((d) => (
               <Row
                 key={d.page_id}
                 title={d.title}
@@ -224,24 +230,22 @@ export function Dashboard({
                   onOpen({ project_slug: d.project_slug, category_id: d.category_id, slug: d.slug, language: d.language })
                 }
               />
-            ))
-          )}
-        </Section>
+            ))}
+          </Section>
+        )}
 
-        <Section title={t("dash.gapsTitle")} icon={SearchX} more="/admin/insights" loaded={loaded}>
-          {gaps.length === 0 ? (
-            <Empty text={t("dash.gapsNone")} />
-          ) : (
-            gaps.slice(0, LIMIT).map((g) => (
+        {gaps.length > 0 && (
+          <Section title={t("dash.gapsTitle")} icon={SearchX} more="/admin/insights" loaded>
+            {gaps.slice(0, LIMIT).map((g) => (
               <Row
                 key={g.id}
                 title={`„${g.query}“`}
                 detail={t("dash.searches").replace("{n}", String(g.hits))}
                 to="/admin/insights"
               />
-            ))
-          )}
-        </Section>
+            ))}
+          </Section>
+        )}
       </div>
     </div>
   );
@@ -262,12 +266,12 @@ function Section({
 }) {
   const { t } = useI18n();
   return (
-    <Card className="flex flex-col">
-      <div className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-3">
+    <Card className="flex flex-col overflow-hidden">
+      <div className="flex items-center gap-2 border-b border-[var(--border)] px-5 py-4">
         <Icon className="h-4 w-4 text-[var(--muted)]" aria-hidden="true" />
-        <h2 className="text-sm font-semibold">{title}</h2>
+        <h2 className="font-semibold">{title}</h2>
         {more && (
-          <Link to={more} className="ml-auto text-xs text-[var(--accent)]">
+          <Link to={more} className="ml-auto text-sm text-[var(--accent)] hover:underline">
             {t("dash.all")}
           </Link>
         )}
@@ -295,17 +299,17 @@ function Row({
   const body = (
     <>
       <span className="flex min-w-0 items-center gap-2">
-        <span className="truncate text-sm font-medium">{title}</span>
+        <span className="truncate font-medium">{title}</span>
         {badge && (
           <span className="shrink-0 rounded-full bg-[var(--surface-2)] px-2 text-[10px] font-medium leading-4 text-[var(--muted)]">
             {badge}
           </span>
         )}
       </span>
-      <span className="block truncate text-xs text-[var(--muted)]">{detail}</span>
+      <span className="mt-0.5 block truncate text-sm text-[var(--muted)]">{detail}</span>
     </>
   );
-  const className = "block w-full px-4 py-2.5 text-left hover:bg-[var(--surface-2)]";
+  const className = "block w-full px-5 py-3 text-left hover:bg-[var(--surface-2)]";
   return (
     <li>
       {to ? (
@@ -322,7 +326,7 @@ function Row({
 }
 
 function Empty({ text }: { text: string }) {
-  return <li className="px-4 py-6 text-center text-sm text-[var(--muted)]">{text}</li>;
+  return <li className="px-5 py-9 text-center text-sm text-[var(--muted)]">{text}</li>;
 }
 
 export function Skeleton({ rows = 3 }: { rows?: number }) {
