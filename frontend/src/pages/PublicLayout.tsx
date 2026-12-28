@@ -1,7 +1,6 @@
-import { useCallback, useState, type FormEvent } from "react";
-import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useCallback, useState } from "react";
+import { Link, Outlet, useLocation } from "react-router-dom";
 import { Languages, LayoutDashboard, LogIn, LogOut, Moon, Search, Sun } from "lucide-react";
-import { Input } from "@/components/ui/input";
 import { UiLanguageToggle } from "@/components/UiLanguageToggle";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
@@ -23,14 +22,14 @@ export function PublicLayout() {
   const { site } = useSite();
   const contentLang = useContentLang();
   const projectVersion = useProjectVersion();
-  const navigate = useNavigate();
-  const [q, setQ] = useState("");
   const [isDark, setIsDark] = useState(getPreferredTheme() === "dark");
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const openQuickSearch = useCallback(() => setQuickSearchOpen(true), []);
   useQuickSearchShortcut(openQuickSearch);
-  // The same scope the header search sends along (see onSearch): the version
-  // being read, inside a versioned project, and nothing anywhere else.
+  // Searching from inside a documentation version searches THAT version: the
+  // reader is standing in one release's docs, and a hit from another one
+  // would move them out of it without saying so. Nothing is narrowed
+  // anywhere else.
   const searchScope = projectVersion.info
     ? { project: projectVersion.projectSlug, version: projectVersion.version || projectVersion.info.default }
     : null;
@@ -48,23 +47,6 @@ export function PublicLayout() {
   const closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
   useReaderShortcuts({ onHelp: openShortcuts, onTheme: toggleTheme });
 
-  function onSearch(e: FormEvent) {
-    e.preventDefault();
-    if (!q.trim()) return;
-    // Searching from inside a documentation version searches THAT version:
-    // the reader is standing in one release's docs, and a hit from another
-    // one would move them out of it without saying so. Carried in the URL
-    // rather than in component state so the results page is a shareable
-    // address that means the same thing tomorrow. Nothing is added at all
-    // outside a versioned project, so an unversioned instance's search URLs
-    // are exactly the ones it always had.
-    const scope = projectVersion.info
-      ? `&project=${encodeURIComponent(projectVersion.projectSlug)}` +
-        `&version=${encodeURIComponent(projectVersion.version || projectVersion.info.default)}`
-      : "";
-    navigate(contentLang.path(`/search?q=${encodeURIComponent(q.trim())}${scope}`));
-  }
-
   const logoUrl = logoForTheme(site, isDark);
   const footerText = siteText(site, "footer_text", contentLang.lang);
   useCustomCss(site.custom_css);
@@ -72,7 +54,7 @@ export function PublicLayout() {
   return (
     // flex column so the footer sits at the bottom of a short page instead
     // of floating halfway up it.
-    <div className="flex min-h-screen flex-col">
+    <div className="public-site flex min-h-screen flex-col">
       {/* The first thing a keyboard reaches, and invisible until it does.
           Without it, getting to the text on a documentation page means
           tabbing through the whole sidebar tree -- every category, every page
@@ -95,38 +77,33 @@ export function PublicLayout() {
       />
       <ShortcutsDialog open={shortcutsOpen} onClose={closeShortcuts} isMac={isMac} />
       <AnnouncementBar site={site} />
-      <header className="site-header border-b border-[var(--border)] bg-[var(--surface)]">
-        <div className="mx-auto flex max-w-5xl items-center gap-4 px-4 py-3">
-          <Link to={contentLang.path("/")} className="flex items-center gap-2 text-lg font-semibold">
+      <header className="site-header sticky top-0 z-30 border-b border-[var(--border)]">
+        <div className="flex h-16 items-center gap-1 px-4 sm:gap-2 lg:px-6">
+          <Link to={contentLang.path("/")} className="mr-1 flex min-w-0 items-center gap-2.5 text-lg font-bold tracking-tight">
             {/* alt="" -- the name sits right next to it in text, so a screen
                 reader announcing the logo too would just say it twice. */}
             {logoUrl ? (
-              <img src={logoUrl} alt="" className="h-7 w-auto max-w-[10rem] object-contain" />
+              <img src={logoUrl} alt="" className="h-8 w-auto max-w-[10rem] shrink-0 object-contain" />
             ) : (
-              <img src={markForSite(site)} alt="" className="h-7 w-7 shrink-0 object-contain" />
+              <img src={markForSite(site)} alt="" className="h-8 w-8 shrink-0 object-contain" />
             )}
-            <span>{siteText(site, "name", contentLang.lang)}</span>
+            <span className="truncate">{siteText(site, "name", contentLang.lang)}</span>
           </Link>
           <ProjectSwitcher />
-          <form onSubmit={onSearch} className="site-header-field ml-auto flex flex-1 max-w-sm items-center gap-2">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted)]" />
-              <Input
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder={t("nav.search")}
-                className="pl-8 sm:pr-12"
-              />
-              {/* A hint, not a button: the field itself still searches on
-                  Enter, and on a phone there is no keyboard shortcut to hint at. */}
-              <kbd
-                className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded border border-[var(--border)] px-1.5 py-0.5 text-[10px] text-[var(--muted)] sm:block"
-                title={t("quickSearch.title")}
-              >
-                {isMac ? "⌘K" : "Ctrl K"}
-              </kbd>
-            </div>
-          </form>
+          {/* A button that looks like the field it opens: searching happens
+              in one place, the quick search, with answers as you type --
+              rather than here on Enter and there while typing. */}
+          <button
+            type="button"
+            onClick={openQuickSearch}
+            className="site-header-field ml-auto flex h-10 items-center gap-2 rounded-full text-sm text-[var(--muted)] max-sm:w-10 max-sm:shrink-0 max-sm:justify-center sm:mx-auto sm:w-full sm:max-w-md sm:border sm:border-[var(--border)] sm:bg-[var(--bg)] sm:pr-2 sm:pl-4 sm:hover:border-[var(--accent)]"
+          >
+            <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="flex-1 truncate text-left max-sm:sr-only">{t("nav.search")}</span>
+            <kbd className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[11px] max-md:hidden">
+              {isMac ? "⌘K" : "Ctrl K"}
+            </kbd>
+          </button>
           <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label={t(isDark ? "nav.toLightMode" : "nav.toDarkMode")}>
             {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </Button>

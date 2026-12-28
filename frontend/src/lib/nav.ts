@@ -7,6 +7,12 @@ import { ApiError, api, type NavCategory, type NavPage, type ProjectNav } from "
  *  would send them looking for a mistake they didn't make. */
 export type NavStatus = "loading" | "ready" | "notfound" | "failed";
 
+/* The tree last loaded for each project, language and version. Going from a
+ * category to one of its pages mounts another view, and starting from
+ * nothing there blanked the whole page for a moment on every click; with
+ * the last tree the frame stays put while the current one is fetched. */
+const lastNav = new Map<string, ProjectNav>();
+
 /** The project's whole published structure IN ONE CONTENT LANGUAGE, which
  *  the project, category and page views all need (the sidebar is on all
  *  three). One hook rather than the same effect copied into each of them.
@@ -22,24 +28,32 @@ export function useProjectNav(
   lang?: string,
   version?: string,
 ): { nav: ProjectNav | null; status: NavStatus } {
-  const [nav, setNav] = useState<ProjectNav | null>(null);
-  const [status, setStatus] = useState<NavStatus>("loading");
+  const key = JSON.stringify([projectSlug, lang, version]);
+  const [nav, setNav] = useState<ProjectNav | null>(() => lastNav.get(key) ?? null);
+  const [status, setStatus] = useState<NavStatus>(() => (lastNav.has(key) ? "ready" : "loading"));
 
   useEffect(() => {
     if (!projectSlug) return;
     let current = true;
-    setNav(null);
-    setStatus("loading");
+    const known = lastNav.get(key);
+    setNav(known ?? null);
+    setStatus(known ? "ready" : "loading");
     api
       .publicGetProjectNav(projectSlug, lang, version)
       .then((data) => {
         if (!current) return;
+        lastNav.set(key, data);
         setNav(data);
         setStatus("ready");
       })
       .catch((error) => {
         if (!current) return;
-        setStatus(error instanceof ApiError && error.status === 404 ? "notfound" : "failed");
+        const gone = error instanceof ApiError && error.status === 404;
+        if (gone) lastNav.delete(key);
+        // Offline or a server hiccup: the tree from a moment ago is still
+        // the best one there is.
+        else if (known) return;
+        setStatus(gone ? "notfound" : "failed");
       });
     // A reader clicking through the sidebar changes projectSlug faster than
     // a slow response arrives; without this the older response would land
@@ -50,7 +64,7 @@ export function useProjectNav(
     // `version` is a dependency for the same reason `lang` is: a reader who
     // switches version needs that version's own tree, since a category or
     // page can exist in one version and not in another.
-  }, [projectSlug, lang, version]);
+  }, [projectSlug, lang, version, key]);
 
   return { nav, status };
 }

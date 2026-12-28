@@ -1,5 +1,6 @@
 // The parts of the public frame the instance's owner configures in the
 import { EntityIcon } from "@/components/EntityIcon";
+import { IconTile } from "@/components/IconTile";
 // admin's branding form: the announcement bar on top, the project switcher
 // in the header, and the footer with its link columns.
 import { useEffect, useRef, useState } from "react";
@@ -39,7 +40,7 @@ export function AnnouncementBar({ site }: { site: SiteBranding }) {
   if (!text || closed === text) return null;
   return (
     <div className="announcement-bar border-b border-[var(--border)] bg-[var(--accent-soft)] text-sm text-[var(--ink)]">
-      <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-2">
+      <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2">
         <Megaphone className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
         <p className="min-w-0 flex-1">
           {announcement.link ? (
@@ -113,7 +114,7 @@ export function ProjectSwitcher() {
         aria-expanded={open}
         aria-haspopup="true"
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-sm text-[var(--muted)] hover:text-[var(--ink)]"
+        className="flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
       >
         {current ? (
           <>
@@ -126,17 +127,15 @@ export function ProjectSwitcher() {
         <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
       </button>
       {open && (
-        <ul className="site-header-menu absolute left-0 z-40 mt-1 w-64 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1 shadow-lg">
+        <ul className="site-header-menu pop-in absolute left-0 z-40 mt-1.5 w-72 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-pop)]">
           {projects.map((p) => (
             <li key={p.id}>
               <Link
                 to={path(`/p/${p.slug}`)}
                 aria-current={p.slug === currentSlug ? "page" : undefined}
-                className="flex items-start gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-[var(--surface-2)]"
+                className="flex items-center gap-2.5 rounded-lg px-2 py-2 text-sm hover:bg-[var(--surface-2)]"
               >
-                <span className="w-5 shrink-0 text-center" aria-hidden="true">
-                  <EntityIcon icon={p.icon} />
-                </span>
+                <IconTile icon={p.icon} name={p.name} color={p.color} size="sm" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{p.name}</span>
                   {p.description && (
@@ -174,9 +173,9 @@ export function SiteFooter({ site, footerText }: { site: SiteBranding; footerTex
   // before -- an empty bar would be a change nobody asked for.
   if (!footerText && site.footer_links.length === 0 && !credit) return null;
   return (
-    <footer className="mt-12 border-t border-[var(--border)] bg-[var(--surface)]">
+    <footer className="border-t border-[var(--border)] bg-[var(--rail)]">
       {columns.length > 0 && (
-        <div className="mx-auto grid max-w-5xl grid-cols-2 gap-8 px-4 pt-8 sm:grid-cols-3 lg:grid-cols-4">
+        <div className="mx-auto grid max-w-6xl grid-cols-2 gap-8 px-4 pt-8 sm:grid-cols-3 lg:grid-cols-4">
           {columns.map(([title, links]) => (
             <div key={title}>
               <h2 className="text-sm font-semibold text-[var(--ink)]">{title}</h2>
@@ -193,7 +192,7 @@ export function SiteFooter({ site, footerText }: { site: SiteBranding; footerTex
           ))}
         </div>
       )}
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-6 text-sm text-[var(--muted)]">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-6 text-sm text-[var(--muted)]">
         {footerText && <span>{footerText}</span>}
         {loose.map((link) => (
           <OwnerLink key={`${link.label}-${link.url}`} link={link.url} className="hover:text-[var(--accent)]">

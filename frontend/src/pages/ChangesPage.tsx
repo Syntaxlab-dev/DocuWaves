@@ -42,10 +42,10 @@ export function ChangesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8">
+    <div className="mx-auto max-w-3xl px-4 py-10 pb-20">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">{t("changes.title")}</h1>
+          <h1 className="text-3xl font-bold tracking-tight">{t("changes.title")}</h1>
           {projectName && <p className="mt-1 text-[var(--muted)]">{projectName}</p>}
         </div>
         {/* A plain link to the XML: every feed reader and "add feed" field
@@ -64,7 +64,7 @@ export function ChangesPage() {
 
       {days.map(([date, items]) => (
         <section key={date} className="mt-8">
-          <h2 className="text-sm font-medium uppercase tracking-wide text-[var(--muted)]">
+          <h2 className="text-lg font-semibold tracking-tight">
             {formatIsoDate(date, uiLang)}
           </h2>
           <ul className="mt-3 space-y-3">

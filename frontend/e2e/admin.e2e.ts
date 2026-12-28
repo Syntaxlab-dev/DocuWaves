@@ -94,8 +94,11 @@ test("the page is on the public site", async ({ page }) => {
 
 test("search finds it", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("textbox", { name: "Search…" }).fill("green light");
-  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Search…" }).click();
+  const quick = page.getByRole("dialog", { name: "Quick search" });
+  await quick.getByRole("combobox").fill("green light");
+  await expect(quick.getByRole("option", { name: /Installing the widget/ })).toBeVisible();
+  await quick.getByRole("button", { name: /All results/ }).click();
   await expect(page.getByRole("heading", { name: "Search results" })).toBeVisible();
   const hit = page.getByRole("link", { name: /Installing the widget/ });
   await expect(hit).toHaveAttribute("href", "/p/handbook/pages/installing-the-widget");
@@ -166,6 +169,7 @@ test("a saved project can be read offline", async ({ browser }) => {
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await page.getByRole("button", { name: "Download" }).click();
   await page.getByRole("button", { name: "Save for offline reading" }).click();
   await expect(page.getByRole("button", { name: "Update the offline copy" })).toBeVisible({ timeout: 30_000 });
   expect(errors).toEqual([]);

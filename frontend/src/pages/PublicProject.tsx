@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { EntityIcon } from "@/components/EntityIcon";
+import { IconTile } from "@/components/IconTile";
+import { Button } from "@/components/ui/button";
+import { Menu, menuItemClass } from "@/components/ui/menu";
 import { Link, useParams } from "react-router-dom";
-import { CloudDownload } from "lucide-react";
+import { BookA, BookOpen, CloudDownload, Download, FileArchive, Printer, Sparkles } from "lucide-react";
 import { offlineAvailable, saveForOffline, savedAt } from "@/lib/offline";
 import { CategoryTiles } from "@/components/CategoryTiles";
 import { DocsShell } from "@/components/DocsShell";
@@ -53,81 +55,87 @@ export function PublicProject() {
 
   if (status === "notfound") return <NotFound />;
   if (status === "failed") return <p className="mx-auto max-w-5xl px-4 py-8 text-[var(--muted)]">{t("common.error")}</p>;
-  if (!nav) return <p className="mx-auto max-w-5xl px-4 py-8 text-[var(--muted)]">{t("common.loading")}</p>;
+  if (!nav) return <DocsShell nav={null} wide loading />;
 
   const categories = topCategories(nav);
 
   return (
-    <DocsShell nav={nav}>
-      <div className="flex items-center gap-2">
-        <span className="text-2xl">
-          <EntityIcon icon={nav.project.icon} className="h-7 w-7" />
-        </span>
-        <h1 className="text-2xl font-semibold">{nav.project.name}</h1>
-        {nav.project.private && <PrivateBadge />}
-      </div>
-      {nav.project.description && <p className="mt-1 text-[var(--muted)]">{nav.project.description}</p>}
-      <Link
-        to={path(`/p/${nav.project.slug}/changes`)}
-        className="mt-2 inline-block text-sm text-[var(--accent)] hover:underline"
-      >
-        {t("changes.link")} →
-      </Link>
-      <Link
-        to={path(`/p/${nav.project.slug}/print${version ? `?version=${encodeURIComponent(version)}` : ""}`)}
-        className="ml-4 mt-2 inline-block text-sm text-[var(--accent)] hover:underline"
-      >
-        {t("book.link")} →
-      </Link>
-      {glossary.length > 0 && (
-        <Link
-          to={path(`/p/${nav.project.slug}/glossary${version ? `?version=${encodeURIComponent(version)}` : ""}`)}
-          className="ml-4 mt-2 inline-block text-sm text-[var(--accent)] hover:underline"
-        >
-          {t("glossary.title")} →
-        </Link>
-      )}
-      {/* Plain links: the server answers with the file to save. */}
-      <a
-        href={api.publicProjectExportUrl(nav.project.slug, "epub", lang, version)}
-        title={t("book.epubHint")}
-        download
-        className="ml-4 mt-2 inline-block text-sm text-[var(--accent)] hover:underline"
-      >
-        {t("book.epub")} ↓
-      </a>
-      <a
-        href={api.publicProjectExportUrl(nav.project.slug, "markdown", lang, version)}
-        title={t("book.markdownHint")}
-        download
-        className="ml-4 mt-2 inline-block text-sm text-[var(--accent)] hover:underline"
-      >
-        {t("book.markdown")} ↓
-      </a>
-
-      {/* Only with a service worker in control (public/sw.js): without one
-          there is nowhere to keep the pages. */}
-      {offlineAvailable() && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-[var(--muted)]">
-          <button
-            type="button"
-            onClick={() => void keepOffline()}
-            disabled={offline !== null}
-            title={t("offline.saveHint")}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-2.5 py-1 hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-60"
-          >
-            <CloudDownload className="h-3.5 w-3.5" aria-hidden="true" />
-            {offline
-              ? t("offline.saving").replace("{done}", String(offline.done)).replace("{total}", String(offline.total || "…"))
-              : t(saved ? "offline.update" : "offline.save")}
-          </button>
-          {saved && !offline && (
-            <span>{t("offline.savedOn").replace("{date}", new Date(saved).toLocaleDateString(lang || undefined))}</span>
-          )}
+    <DocsShell nav={nav} wide>
+      <div className="flex flex-wrap items-start gap-4 sm:gap-5">
+        <IconTile icon={nav.project.icon} name={nav.project.name} color={nav.project.color} size="lg" />
+        <div className="min-w-0 flex-1 basis-60">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{nav.project.name}</h1>
+            {nav.project.private && <PrivateBadge />}
+          </div>
+          {nav.project.description && <p className="mt-2 text-lg text-[var(--muted)]">{nav.project.description}</p>}
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            <Button asChild variant="outline" size="sm">
+              <Link to={path(`/p/${nav.project.slug}/changes`)}>
+                <Sparkles className="h-4 w-4" aria-hidden="true" /> {t("changes.link")}
+              </Link>
+            </Button>
+            {glossary.length > 0 && (
+              <Button asChild variant="outline" size="sm">
+                <Link to={path(`/p/${nav.project.slug}/glossary${version ? `?version=${encodeURIComponent(version)}` : ""}`)}>
+                  <BookA className="h-4 w-4" aria-hidden="true" /> {t("glossary.title")}
+                </Link>
+              </Button>
+            )}
+            {/* Everything that takes the documentation along, behind one
+                button: each is wanted rarely, and by few readers. */}
+            <Menu label={t("project.download")} icon={<Download className="h-4 w-4" aria-hidden="true" />}>
+              <Link
+                to={path(`/p/${nav.project.slug}/print${version ? `?version=${encodeURIComponent(version)}` : ""}`)}
+                className={menuItemClass}
+              >
+                <Printer aria-hidden="true" /> {t("book.link")}
+              </Link>
+              {/* Plain links: the server answers with the file to save. */}
+              <a
+                href={api.publicProjectExportUrl(nav.project.slug, "epub", lang, version)}
+                title={t("book.epubHint")}
+                download
+                className={menuItemClass}
+              >
+                <BookOpen aria-hidden="true" /> {t("book.epub")}
+              </a>
+              <a
+                href={api.publicProjectExportUrl(nav.project.slug, "markdown", lang, version)}
+                title={t("book.markdownHint")}
+                download
+                className={menuItemClass}
+              >
+                <FileArchive aria-hidden="true" /> {t("book.markdown")}
+              </a>
+              {/* Only with a service worker in control (public/sw.js):
+                  without one there is nowhere to keep the pages. */}
+              {offlineAvailable() && (
+                <button
+                  type="button"
+                  data-keep-open
+                  onClick={() => void keepOffline()}
+                  disabled={offline !== null}
+                  title={t("offline.saveHint")}
+                  className={menuItemClass}
+                >
+                  <CloudDownload aria-hidden="true" />
+                  {offline
+                    ? t("offline.saving").replace("{done}", String(offline.done)).replace("{total}", String(offline.total || "…"))
+                    : t(saved ? "offline.update" : "offline.save")}
+                </button>
+              )}
+              {saved && !offline && (
+                <p className="px-2.5 pb-1 pl-9 text-xs text-[var(--muted)]">
+                  {t("offline.savedOn").replace("{date}", new Date(saved).toLocaleDateString(lang || undefined))}
+                </p>
+              )}
+            </Menu>
+          </div>
         </div>
-      )}
+      </div>
 
-      <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-[var(--muted)]">
+      <h2 className="mt-12 text-xl font-semibold tracking-tight">
         {t("project.categories")}
       </h2>
       {categories.length === 0 && <p className="mt-4 text-[var(--muted)]">{t("project.empty")}</p>}
