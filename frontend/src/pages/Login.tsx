@@ -13,14 +13,9 @@ import { logoForTheme, markForSite, siteText, useSite } from "@/lib/site";
 import { useIsDarkTheme } from "@/lib/theme";
 
 export function Login({
-  setupRequired,
-  setupTokenRequired = false,
   next,
   embedded = false,
 }: {
-  setupRequired: boolean;
-  /** The setup screen asks for the installer's setup code. */
-  setupTokenRequired?: boolean;
   /** Where to go once signed in -- set by the public /login page, so a
    *  reader who signed in from a private project's page lands back on it.
    *  Already checked to be a path on this site (see PublicLogin). */
@@ -34,10 +29,9 @@ export function Login({
   const isDark = useIsDarkTheme();
   const navigate = useNavigate();
   // A demo instance fills in its own login: it is shown to everybody anyway.
-  const demo = site.demo?.enabled && !setupRequired ? site.demo : null;
+  const demo = site.demo?.enabled ? site.demo : null;
   const [username, setUsername] = useState(demo?.username ?? "");
   const [password, setPassword] = useState(demo?.password ?? "");
-  const [setupToken, setSetupToken] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [oidcStatus, setOidcStatus] = useState<OidcStatus | null>(null);
   // The second step: set once the password was right and the account has
@@ -68,27 +62,17 @@ export function Login({
     e.preventDefault();
     setSubmitting(true);
     try {
-      if (setupRequired) {
-        await api.setup(username, password, setupToken);
-      } else {
-        const result = await api.login(username, password);
-        if (!result.ok && result.mfa_required) {
-          const usable = result.methods.filter((m) => m !== "webauthn" || webauthnSupported());
-          setMfaMethods(usable);
-          setMfaMode(usable[0] ?? "recovery");
-          setCode("");
-          return;
-        }
+      const result = await api.login(username, password);
+      if (!result.ok && result.mfa_required) {
+        const usable = result.methods.filter((m) => m !== "webauthn" || webauthnSupported());
+        setMfaMethods(usable);
+        setMfaMode(usable[0] ?? "recovery");
+        setCode("");
+        return;
       }
       await finish();
     } catch (err) {
-      toast.error(
-        err instanceof ApiError
-          ? err.message === "setup_token_invalid"
-            ? t("setup.tokenInvalid")
-            : err.message
-          : t("login.failed"),
-      );
+      toast.error(err instanceof ApiError ? err.message : t("login.failed"));
     } finally {
       setSubmitting(false);
     }
@@ -174,9 +158,8 @@ export function Login({
       <Card className="w-full max-w-sm shadow-xl">
         <CardHeader>
           <CardTitle className="text-lg font-semibold text-[var(--ink)]">
-            {setupRequired ? t("setup.title") : t("login.title")}
+            {t("login.title")}
           </CardTitle>
-          {setupRequired && <p className="text-sm text-[var(--muted)]">{t("setup.subtitle")}</p>}
         </CardHeader>
         <CardContent>
           {mfaMethods ? (
@@ -243,50 +226,32 @@ export function Login({
                   .replace("{password}", demo.password ?? "")}
               </p>
             )}
-            {setupRequired && setupTokenRequired && (
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="setup-token" className="text-sm font-medium">
-                  {t("setup.token")}
-                </label>
-                <Input
-                  id="setup-token"
-                  value={setupToken}
-                  onChange={(e) => setSetupToken(e.target.value)}
-                  autoComplete="off"
-                  spellCheck={false}
-                  required
-                  autoFocus
-                />
-                <p className="text-xs text-[var(--muted)]">{t("setup.tokenHint")}</p>
-              </div>
-            )}
             <div className="flex flex-col gap-1.5">
               <label htmlFor="username" className="text-sm font-medium">
-                {setupRequired ? t("setup.username") : t("login.username")}
+                {t("login.username")}
               </label>
               <Input
                 id="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 required
-                autoFocus={!(setupRequired && setupTokenRequired)}
+                autoFocus
               />
             </div>
             <div className="flex flex-col gap-1.5">
               <label htmlFor="password" className="text-sm font-medium">
-                {setupRequired ? t("setup.password") : t("login.password")}
+                {t("login.password")}
               </label>
               <Input
                 id="password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                minLength={setupRequired ? 8 : undefined}
                 required
               />
             </div>
             <Button type="submit" className="mt-2 w-full" disabled={submitting}>
-              {setupRequired ? t("setup.submit") : t("login.submit")}
+              {t("login.submit")}
             </Button>
           </form>
           )}

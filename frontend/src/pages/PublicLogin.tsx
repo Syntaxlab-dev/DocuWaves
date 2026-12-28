@@ -27,5 +27,5 @@ export function PublicLogin() {
 
   if (loading) return null;
   if (status?.authenticated) return <Navigate to={next} replace />;
-  return <Login setupRequired={false} next={next} embedded />;
+  return <Login next={next} embedded />;
 }

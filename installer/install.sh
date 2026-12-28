@@ -10,10 +10,16 @@
 # runs it all afterwards. Re-running it on a server that already has an
 # installation changes nothing -- that is what `docuwaves update` is for.
 #
+# It asks its questions in the browser (it prints a link) or, if you prefer,
+# right here in the terminal.
+#
 # Plain POSIX sh, so it runs as `| sh` on any distribution; read it before
 # you run it -- it is meant to be read.
 #
 # Options (all optional; without them it asks):
+#   --web                ask in the browser, without offering the terminal
+#   --terminal           ask in the terminal, without offering the browser
+#   --web-port PORT      the wizard's port (default: 80, or 8090 if 80 is taken)
 #   --domain NAME        serve on NAME with an HTTPS certificate from Let's Encrypt
 #   --no-domain          plain HTTP on port 80 for now (`docuwaves domain` later)
 #   --no-proxy           no Caddy: DocuWaves on 127.0.0.1:8091, for your own proxy
@@ -31,6 +37,11 @@
 #   --image REF          a different image altogether (for testing)
 set -eu
 
+# Everything is one function, called on the last line: `curl | sh` runs
+# nothing until all of it has arrived, so a connection that drops half way
+# cannot leave half an installation.
+main() {
+
 DIR=/opt/docuwaves
 CHANNEL=stable
 IMAGE=""
@@ -44,6 +55,10 @@ REPO_TOKEN="${DOCUWAVES_REPO_TOKEN:-}"
 BACKUP_TIMER=1
 OFFSITE=0
 YES=0
+CHANNEL_SET=0
+IMAGE_READY=0
+WEB=ask
+WEB_PORT=""
 REGISTRY_IMAGE=ghcr.io/syntaxlab-dev/docuwaves
 CLI_IN_IMAGE=/usr/share/docuwaves/docuwaves
 
@@ -60,12 +75,13 @@ ok() { printf '%s✓%s %s\n' "$GREEN" "$RESET" "$*"; }
 warn() { printf '%s!%s %s\n' "$YELLOW" "$RESET" "$*" >&2; }
 die() {
   printf '%s✗%s %s\n' "$RED" "$RESET" "$*" >&2
+  wizard_failed "$*"
   exit 1
 }
 
 # Questions go to the terminal, not to stdin: under `curl ... | sh`, stdin is
 # this script.
-can_ask() { [ "$YES" = 0 ] && [ -r /dev/tty ] && [ -w /dev/tty ]; }
+can_ask() { [ "$YES" = 0 ] && (: </dev/tty >/dev/tty) 2>/dev/null; }
 
 ask() { # ask VAR "Question" "default"
   printf '%s%s%s %s[%s]%s ' "$BOLD" "$2" "$RESET" "$DIM" "$3" "$RESET" >/dev/tty
@@ -91,6 +107,180 @@ confirm() { # confirm "Question" -> 0 for yes
   case $_answer in [nN]*) return 1 ;; *) return 0 ;; esac
 }
 
+# ---- the browser wizard ----
+#
+# A throwaway container from the DocuWaves image (backend/app/setup_wizard),
+# published on one port. All it can reach is $WIZ, a directory with a few
+# small files that go back and forth: no Docker socket, no capabilities, a
+# read-only root. It only collects answers; everything is done here, and
+# every answer is checked here again.
+
+WIZ=""
+WIZ_NAME=docuwaves-setup
+WIZ_STEP=""
+
+wizard_progress() { # wizard_progress STEP running|done
+  WIZ_STEP=$1
+  [ -z "$WIZ" ] || printf '%s %s\n' "$1" "$2" >>"$WIZ/progress"
+}
+
+wizard_failed() { # shown in the browser, then the wizard goes away with us
+  if [ -z "$WIZ" ] || [ ! -s "$WIZ/answers" ]; then return 0; fi
+  printf '%s failed %s\n' "${WIZ_STEP:-image}" "$(printf '%s' "$*" | tr '\n' ' ')" >>"$WIZ/progress"
+  sleep 5
+}
+
+wizard_stop() {
+  [ -n "$WIZ" ] || return 0
+  docker rm -f "$WIZ_NAME" >/dev/null 2>&1 || true
+  rm -rf "$WIZ"
+  WIZ=""
+}
+
+wizard_answer() { sed -n "s/^$1=//p" "$WIZ/answers" | head -n 1; }
+
+# From the kernel's own list (state 0A = listening): minimal systems have
+# neither ss nor netstat.
+port_in_use() {
+  cat /proc/net/tcp /proc/net/tcp6 2>/dev/null |
+    awk -v port=":$(printf '%04X' "$1")" '$4 == "0A" && substr($2, length($2) - 4) == port { hit = 1 } END { exit !hit }'
+}
+
+free_port() { # free_port FROM TO
+  _port=$1
+  while [ "$_port" -le "$2" ]; do
+    port_in_use "$_port" || { printf '%s' "$_port"; return 0; }
+    _port=$((_port + 1))
+  done
+  return 1
+}
+
+# This server's address, for links: the first IPv4 one, else IPv6.
+server_ips() { hostname -I 2>/dev/null || ip -o addr show scope global 2>/dev/null | awk '{sub("/.*", "", $4); printf "%s ", $4}' || true; }
+server_host() {
+  server_ips | tr ' ' '\n' | awk '
+    /^[0-9.]+$/ && !v4 { v4 = $0 }
+    /:/ && !v6 { v6 = $0 }
+    END { print v4 ? v4 : (v6 ? "[" v6 "]" : "SERVER-ADDRESS") }'
+}
+
+# Starts the wizard and waits for its answers. Returns 1 when the questions
+# have to be asked in the terminal instead.
+wizard_ask() {
+  if ! docker run --rm --entrypoint python "$IMAGE" -c "import app.setup_wizard.server" >/dev/null 2>&1; then
+    warn "$IMAGE does not have the browser wizard yet; asking here instead."
+    return 1
+  fi
+  if [ -z "$WEB_PORT" ]; then
+    WEB_PORT=80
+    port_in_use 80 && WEB_PORT=$(free_port 8090 8099)
+  fi
+  WIZ=$(mktemp -d /tmp/docuwaves-setup.XXXXXX)
+  trap wizard_stop EXIT
+  (umask 077 && printf '%s\n' "$SETUP_TOKEN" >"$WIZ/code")
+  {
+    say "OS=$OS_NAME"
+    say "ARCH=$ARCH"
+    say "DOCKER=$(docker version --format '{{.Server.Version}}' 2>/dev/null || true)"
+    say "MEM_MB=$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null || true)"
+    say "DISK_MB=$(df -Pm "$(dirname "$DIR")" 2>/dev/null | awk 'NR == 2 { print $4 }' || true)"
+    say "IPS=$(server_ips)"
+    say "PORTS_BUSY=$BUSY"
+    say "LISTEN=$LISTEN"
+    say "BACKUP_TIMER=$(can_schedule && echo 1 || echo 0)"
+    say "WIZARD_PORT=$WEB_PORT"
+  } >"$WIZ/facts"
+
+  docker rm -f "$WIZ_NAME" >/dev/null 2>&1 || true
+  if ! docker run -d --name "$WIZ_NAME" --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+    --no-healthcheck -p "$WEB_PORT:8000" -v "$WIZ:/wizard" --entrypoint python "$IMAGE" -m app.setup_wizard >/dev/null; then
+    warn "The browser wizard could not be started on port $WEB_PORT; asking here instead."
+    wizard_stop
+    return 1
+  fi
+
+  _host=$(server_host)
+  _suffix=""
+  [ "$WEB_PORT" = 80 ] || _suffix=":$WEB_PORT"
+  step "Open this link in your browser"
+  say ""
+  say "  ${BOLD}http://$_host$_suffix/#$SETUP_TOKEN${RESET}"
+  say ""
+  case $_host in
+    10.* | 192.168.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[01].*)
+      say "${DIM}$_host is a private address. From outside, use the address you reach this server by.${RESET}" ;;
+  esac
+  say "${DIM}Does it not open? Then a firewall blocks port $WEB_PORT. On your own computer, run"
+  say "  ssh -L 8090:127.0.0.1:$WEB_PORT root@$_host"
+  say "and open http://localhost:8090/#$SETUP_TOKEN${RESET}"
+  can_ask && say "${DIM}To answer the questions here in the terminal instead, press Ctrl+C.${RESET}"
+  say ""
+  say "Waiting for your answers ..."
+
+  _aborted=0 _seen=0 _waited=0
+  trap '_aborted=1' INT
+  while [ ! -s "$WIZ/answers" ]; do
+    if [ "$_seen" = 0 ] && [ -e "$WIZ/connected" ]; then
+      _seen=1
+      ok "Browser connected"
+    fi
+    if [ "$_aborted" = 1 ] || [ "$_waited" -ge 7200 ] ||
+      [ "$(docker inspect -f '{{.State.Running}}' "$WIZ_NAME" 2>/dev/null)" != true ]; then
+      trap - INT
+      [ "$_aborted" = 1 ] || warn "The browser wizard has ended without an answer."
+      wizard_stop
+      say ""
+      return 1
+    fi
+    sleep 1 || true
+    _waited=$((_waited + 1))
+  done
+  trap - INT
+
+  # From here on these are ordinary settings, checked like the options are.
+  DOMAIN=$(wizard_answer DOMAIN)
+  DOMAIN_SET=1
+  case $(wizard_answer MODE) in
+    domain) [ -n "$DOMAIN" ] || die "The wizard sent no domain." ;;
+    http) DOMAIN="" ;;
+    proxy) PROXY=0 ;;
+    *) die "The wizard sent an answer this installer does not know." ;;
+  esac
+  REPO_URL=$(wizard_answer REPO_URL)
+  if [ -n "$REPO_URL" ]; then
+    printf '%s' "$REPO_URL" | grep -Eq '^(git@|ssh://)[A-Za-z0-9._~:/@-]+$' || die "The wizard sent an unusable repository address."
+    REPO_KEY_FILE="$WIZ/deploy_key"
+  fi
+  case $(wizard_answer CHANNEL) in
+    latest) _channel=latest ;;
+    *) _channel=stable ;;
+  esac
+  # An image or channel named on the command line stays.
+  if [ "$CHANNEL_SET" = 0 ] && [ "$_channel" != "$CHANNEL" ]; then
+    CHANNEL=$_channel
+    IMAGE="$REGISTRY_IMAGE:$CHANNEL"
+    IMAGE_READY=0
+  fi
+  [ "$(wizard_answer BACKUP)" = 1 ] || BACKUP_TIMER=0
+  YES=1 # nothing is left to ask
+  ok "Answers received"
+}
+
+can_schedule() { command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; }
+
+get_image() {
+  [ "$IMAGE_READY" = 0 ] || return 0
+  step "Getting DocuWaves ($IMAGE)"
+  if docker image inspect "$IMAGE" >/dev/null 2>&1 && [ "${DOCUWAVES_SKIP_PULL:-0}" = 1 ]; then
+    ok "Using the local image"
+  else
+    docker pull -q "$IMAGE" >/dev/null ||
+      die "Could not download $IMAGE. Is the server online? (Before the first release there is no stable channel yet: --channel latest)"
+    ok "Downloaded"
+  fi
+  IMAGE_READY=1
+}
+
 need_value() { [ -n "${2:-}" ] || die "$1 needs a value."; }
 
 while [ $# -gt 0 ]; do
@@ -101,17 +291,24 @@ while [ $# -gt 0 ]; do
     --listen) need_value "$1" "${2:-}"; LISTEN=$2; shift ;;
     --repo-url) need_value "$1" "${2:-}"; REPO_URL=$2; shift ;;
     --repo-ssh-key) need_value "$1" "${2:-}"; REPO_KEY_FILE=$2; shift ;;
-    --channel) need_value "$1" "${2:-}"; CHANNEL=$2; shift ;;
+    --channel) need_value "$1" "${2:-}"; CHANNEL=$2; CHANNEL_SET=1; shift ;;
     --dir) need_value "$1" "${2:-}"; DIR=$2; shift ;;
-    --image) need_value "$1" "${2:-}"; IMAGE=$2; shift ;;
+    --image) need_value "$1" "${2:-}"; IMAGE=$2; CHANNEL_SET=1; shift ;;
     --no-backup-timer) BACKUP_TIMER=0 ;;
     --offsite) OFFSITE=1 ;;
     --yes | -y) YES=1 ;;
+    --web) WEB=yes ;;
+    --terminal) WEB=no ;;
+    --web-port) need_value "$1" "${2:-}"; WEB_PORT=$2; shift ;;
     -h | --help) sed -n '2,/^set -eu/p' "$0" 2>/dev/null | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
     *) die "Unknown option: $1 (see --help)" ;;
   esac
   shift
 done
+
+if [ -n "$WEB_PORT" ]; then
+  case $WEB_PORT in *[!0-9]*) die "--web-port needs a port number." ;; esac
+fi
 
 case $CHANNEL in
   stable | latest) ;;
@@ -155,7 +352,8 @@ else
   warn "$OS_NAME ($ARCH) is not one of the tested systems (Debian 12/13, Ubuntu 22.04/24.04, Rocky/Alma 9). It will most likely work if Docker does."
 fi
 
-if [ -e "$DIR/compose.yml" ]; then
+# .unfinished is there from the first file written until DocuWaves runs.
+if [ -e "$DIR/compose.yml" ] && [ ! -e "$DIR/.unfinished" ]; then
   die "DocuWaves is already installed in $DIR. To update it: docuwaves update   (To start over: docuwaves uninstall --purge)"
 fi
 
@@ -207,6 +405,16 @@ else
 fi
 docker info >/dev/null 2>&1 || die "Docker is installed but not running. Start it (systemctl start docker) and run this again."
 
+if [ -e "$DIR/.unfinished" ]; then
+  if [ -n "$(docker ps -q --filter label=com.docker.compose.project=docuwaves --filter health=healthy 2>/dev/null)" ]; then
+    rm -f "$DIR/.unfinished"
+    die "DocuWaves is already installed in $DIR and running. To update it: docuwaves update"
+  fi
+  say "An earlier installation in $DIR did not finish; starting over. $DIR/data is kept."
+  docker compose --project-directory "$DIR" -f "$DIR/compose.yml" down >/dev/null 2>&1 || true
+  rm -f "$DIR/compose.yml" "$DIR/.env" "$DIR/Caddyfile"
+fi
+
 # What the docuwaves command needs besides Docker. Any server has these;
 # a minimal or container image may not.
 missing=""
@@ -224,16 +432,44 @@ if [ -n "$missing" ]; then
   ok "Installed:$missing"
 fi
 
-port_in_use() {
-  command -v ss >/dev/null 2>&1 || return 1
-  [ -n "$(ss -Hltn "sport = :$1" 2>/dev/null)" ]
-}
+# 16 random bytes, hex: long enough that guessing is pointless, short
+# enough to type. It opens the browser wizard, and later the first account.
+SETUP_TOKEN=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+
+BUSY=""
+for port in 80 443; do port_in_use "$port" && BUSY="$BUSY $port"; done
+BUSY=${BUSY# }
+
+# ---- questions, in the browser ----
+
+# Offered when everything is still open; somebody who passes answers as
+# options is asked for the rest in the terminal.
+if [ "$WEB" = ask ]; then
+  WEB=no
+  if can_ask && [ "$PROXY$DOMAIN_SET" = 10 ] && [ -z "$REPO_URL" ]; then
+    step "How would you like to set it up?"
+    say "  1  In the browser, step by step (recommended)"
+    say "  2  Here in the terminal"
+    web_choice=1
+    ask web_choice "Your choice:" 1
+    case $web_choice in 2*) ;; *) WEB=yes ;; esac
+  fi
+fi
+if [ "$WEB" = yes ]; then
+  # Behind an existing web server, DocuWaves needs a port of its own.
+  if port_in_use "${LISTEN##*:}"; then
+    LISTEN="${LISTEN%:*}:$(free_port 8100 8199)" || die "No free port found; choose one with --listen 127.0.0.1:PORT."
+  fi
+  get_image
+  if ! wizard_ask; then
+    can_ask || die "Nothing was installed. Run it again, or pass the answers as options (--help)."
+  fi
+fi
 
 if [ "$PROXY" = 1 ]; then
-  busy=""
-  for port in 80 443; do port_in_use "$port" && busy="$busy $port"; done
-  if [ -n "$busy" ]; then
-    die "Port(s)$busy are already taken -- another web server runs here. Either stop it, or install behind it with --no-proxy (DocuWaves then listens on 127.0.0.1:8091 for that server to forward to)."
+  if [ -n "$BUSY" ]; then
+    # The wizard itself is on 80 by now; BUSY is from before it started.
+    die "Port(s) $BUSY are already taken -- another web server runs here. Either stop it, or install behind it with --no-proxy (DocuWaves then listens on 127.0.0.1:8091 for that server to forward to)."
   fi
 else
   port_in_use "${LISTEN##*:}" && die "Port ${LISTEN##*:} is already taken; pick another with --listen 127.0.0.1:PORT."
@@ -252,7 +488,9 @@ DOMAIN=$(printf '%s' "$DOMAIN" | sed 's#^https\{0,1\}://##; s#/.*$##')
 if [ -n "$DOMAIN" ]; then
   printf '%s' "$DOMAIN" | grep -Eq '^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$' || die "$DOMAIN does not look like a domain name."
   resolved=$(getent ahosts "$DOMAIN" 2>/dev/null | awk '{print $1}' | sort -u | tr '\n' ' ' || true)
-  if [ -z "$resolved" ]; then
+  if [ "$PROXY" = 0 ]; then
+    : # the certificate is the other web server's business
+  elif [ -z "$resolved" ]; then
     warn "$DOMAIN does not resolve yet. The certificate is fetched once it points at this server -- nothing else to do then."
   else
     say "${DIM}$DOMAIN points at: $resolved${RESET}"
@@ -290,34 +528,28 @@ fi
 
 # ---- the image ----
 
-step "Getting DocuWaves ($IMAGE)"
-if docker image inspect "$IMAGE" >/dev/null 2>&1 && [ "${DOCUWAVES_SKIP_PULL:-0}" = 1 ]; then
-  ok "Using the local image"
-else
-  docker pull -q "$IMAGE" >/dev/null ||
-    die "Could not download $IMAGE. Is the server online? (Before the first release there is no stable channel yet: --channel latest)"
-  ok "Downloaded"
+wizard_progress image running
+get_image
+if [ -n "$WIZ" ] && [ "$PROXY" = 1 ]; then
+  # Now rather than at the end, so that the page the browser is on is only
+  # gone for a moment. If it fails here, the start below tries again.
+  docker pull -q caddy:2 >/dev/null 2>&1 || true
 fi
+wizard_progress image "done"
 
 # ---- files ----
 
 step "Writing $DIR"
+wizard_progress files running
 umask 077
 mkdir -p "$DIR/data" "$DIR/backups"
 chmod 755 "$DIR"
+: >"$DIR/.unfinished"
 
-# 16 random bytes, hex: long enough that guessing is pointless, short
-# enough to type.
-SETUP_TOKEN=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
-
-if [ "$PROXY" = 1 ]; then
-  SITE=${DOMAIN:-:80}
-  BASE_URL=""
-  [ -n "$DOMAIN" ] && BASE_URL="https://$DOMAIN"
-else
-  SITE=""
-  BASE_URL=""
-fi
+SITE=""
+[ "$PROXY" = 0 ] || SITE=${DOMAIN:-:80}
+BASE_URL=""
+[ -z "$DOMAIN" ] || BASE_URL="https://$DOMAIN"
 
 {
   say "# DocuWaves settings, written by the installer on $(date -u +%Y-%m-%d)."
@@ -434,7 +666,7 @@ ok "/usr/local/bin/docuwaves"
 
 # ---- daily backup ----
 
-if [ "$BACKUP_TIMER" = 1 ] && command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+if [ "$BACKUP_TIMER" = 1 ] && can_schedule; then
   cat >/etc/systemd/system/docuwaves-backup.service <<'EOF'
 [Unit]
 Description=DocuWaves backup
@@ -464,20 +696,35 @@ fi
 
 # ---- start ----
 
+start() {
+  docker compose --project-directory "$DIR" -f "$DIR/compose.yml" up -d --quiet-pull "$@" 2>&1 |
+    grep -v -E '^ *$| (Pulling|Pulled|Creating|Created|Starting|Started|Running|Waiting|Healthy) *$' || true
+}
+
 step "Starting"
-docker compose --project-directory "$DIR" -f "$DIR/compose.yml" up -d --quiet-pull 2>&1 | grep -v -e '^ *$' -e 'Pulling' -e 'Pulled' || true
+wizard_progress files "done"
+wizard_progress start running
+if [ -n "$WIZ" ]; then
+  # DocuWaves first, while the wizard can still say how it goes. Only then
+  # does the wizard give its port to Caddy; the page waits for that.
+  start docuwaves
+  docuwaves wait 180 || die "DocuWaves did not come up healthy. See: docuwaves logs"
+  wizard_progress start "done"
+  sleep 4
+  wizard_stop
+fi
+start
 if docuwaves wait 180; then
+  rm -f "$DIR/.unfinished"
   ok "DocuWaves is running"
 else
   die "DocuWaves did not come up healthy. See: docuwaves logs"
 fi
 
-if [ "$PROXY" = 1 ]; then
-  if [ -n "$DOMAIN" ]; then
-    URL="https://$DOMAIN"
-  else
-    URL="http://$(hostname -I 2>/dev/null | awk '{print $1}')"
-  fi
+if [ -n "$DOMAIN" ]; then
+  URL="https://$DOMAIN"
+elif [ "$PROXY" = 1 ]; then
+  URL="http://$(server_host)"
 else
   URL="http://$LISTEN"
 fi
@@ -495,9 +742,8 @@ cat <<EOF
 
 ${GREEN}${BOLD}DocuWaves is installed.${RESET}
 
-  Open         ${BOLD}$URL/admin${RESET}
-  Setup code   ${BOLD}$SETUP_TOKEN${RESET}
-               ${DIM}(the first-run screen asks for it; it is also in $DIR/.env)${RESET}
+  Open         ${BOLD}$URL/admin#setup=$SETUP_TOKEN${RESET}
+               ${DIM}to create your account. The setup code in the link is also in $DIR/.env.${RESET}
 
   Files        $DIR
   Manage       docuwaves status | update | backup | logs | help
@@ -512,10 +758,18 @@ if [ "$OFFSITE" = 1 ]; then
     warn "--offsite needs a terminal to ask for the target; run later: docuwaves offsite setup"
   fi
 fi
-if [ -n "$DOMAIN" ]; then
+if [ "$PROXY" = 0 ]; then
+  say ""
+  say "DocuWaves listens on $LISTEN. Forward your web server to it:"
+  say "https://docs.docuwaves.app/p/docuwaves/pages/behind-a-reverse-proxy"
+elif [ -n "$DOMAIN" ]; then
   say ""
   say "${DIM}The HTTPS certificate is fetched on the first visit; that can take a few seconds.${RESET}"
 elif [ "$PROXY" = 1 ]; then
   say ""
   say "${YELLOW}Plain HTTP for now.${RESET} Passwords travel unencrypted until you add a domain: docuwaves domain docs.example.com"
 fi
+
+}
+
+main "$@"

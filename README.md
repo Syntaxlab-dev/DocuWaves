@@ -74,6 +74,9 @@ command ([Installing with the installer](https://docs.docuwaves.app/p/docuwaves/
 curl -fsSL https://get.docuwaves.app | sudo sh
 ```
 
+It prints a link to a setup wizard that takes you through the rest in the
+browser: address, content, backups. Prefer the terminal? It asks there too.
+
 Or by hand with Docker, with no account anywhere and no repository to
 create first:
 
