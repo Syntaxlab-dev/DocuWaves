@@ -738,6 +738,14 @@ test("Ctrl+K finds a page by its title and opens an area by its name", async ({ 
   await expect(palette).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Setting up the widget");
 
+  // Looking at a page, in both editors, is not a change to it.
+  await expect(page.getByRole("textbox", { name: "Page text" }).or(page.locator("textarea.editor-text"))).toBeVisible();
+  await page.getByRole("button", { name: "Visual" }).click();
+  await expect(page.getByRole("textbox", { name: "Page text" })).toBeVisible();
+  await page.getByRole("button", { name: "Markdown" }).click();
+  await expect(page.locator("textarea.editor-text")).toBeVisible();
+  await expect(page.getByText(/^Unsaved/)).toHaveCount(0);
+
   await page.getByRole("button", { name: "Search or jump" }).click();
   await palette.getByRole("combobox").fill("diagn");
   await palette.getByRole("option", { name: /Diagnostics/ }).click();

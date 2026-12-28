@@ -10,7 +10,7 @@ There is no revisions table, nothing to prune, and no retention setting. `git lo
 
 ## The History tab
 
-Open a page and pick **History**, next to Markdown and Preview. It lists the commits that touched this page's file — short SHA, author, date and message, newest first. Select one and you get:
+Open a page and pick **History**, next to Edit and Preview. It lists the commits that touched this page's file — short SHA, author, date and message, newest first. Select one and you get:
 
 - the **Markdown that version held**, and
 - a coloured **diff of what that commit changed** in this file.

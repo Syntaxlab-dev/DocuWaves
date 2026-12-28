@@ -79,20 +79,20 @@ In the admin area, projects and their categories form one tree on the left; the 
 
 - **Drag** a category onto another one with the same parent to put it before or after it (a line shows where it lands), or drag a page row to a new place in the list.
 - **Drop a page on a category** in the tree to move it there, translations included.
-- Without a mouse: **Alt+↑** and **Alt+↓** move the focused page row; projects and categories keep their **Move up** and **Move down** buttons.
+- Without a mouse: **Alt+↑** and **Alt+↓** move the focused page row; projects and categories have **Move up** and **Move down** in the **More** menu (⋯) at the end of their row.
 
 Every reordering writes the new `order:` values into the files that changed and commits them together — the ordering is data in the repository, not a hidden column, so a pull request can reorder a section too.
 
 ## Editing structure
 
-Project and category rows each have an **Edit** button:
+Point at a project or category row and open its **More** menu (⋯). **Edit** opens its form:
 
 - A **project** has a name, an icon (a single emoji), a colour, a one-line description shown on its home-page tile, and an optional [cover image](/p/docuwaves/pages/tile-cover-images).
 - A **category** has a name, an icon, an optional cover image, and the category it sits inside, if any.
 
-![The admin area's project list: a content-repo status line reading "Content versioned locally (no remote)" above three project rows, each with an edit pencil, move-up and move-down arrows and a delete bin](../assets/admin-projects.png)
+![The content view: the admin sidebar, a tree with three projects and the open project's categories, and beside it the pages of the chosen category, each with who changed it last and whether it is published](../assets/admin-projects.png)
 
-**Delete** is next to Edit, behind a confirmation. Deleting a project removes its whole directory — every category, page and image in it — in one commit. Deleting a page removes all of its translations, because they are one page in several languages rather than several pages. To remove a single translation, delete that file in the content repository.
+**Delete** is in the same menu, behind a confirmation. Deleting a project removes its whole directory — every category, page and image in it — in one commit. Deleting a page removes all of its translations, because they are one page in several languages rather than several pages. To remove a single translation, delete that file in the content repository.
 
 Nothing is lost by deleting, in the sense that matters: the commit that removes a file leaves it in the history, and `git revert` puts it back.
 
@@ -100,8 +100,8 @@ Nothing is lost by deleting, in the sense that matters: the commit that removes 
 
 Opening a page gives you three tabs:
 
-- **Markdown** — the editor, with a live preview beside it. See [Markdown](/p/docuwaves/pages/markdown).
+- **Edit** — the [visual editor](/p/docuwaves/pages/the-visual-editor) or, one click away, the Markdown source with a live preview beside it. See [Markdown](/p/docuwaves/pages/markdown).
 - **Preview** — the page rendered exactly as readers will see it, using the same component the public page uses.
 - **History** — every commit that touched this page's file. See [Page history](/p/docuwaves/pages/page-history).
 
-Above them sits the **Published** toggle, and on a multi-language instance a tab per language. Saving writes the file, commits it and pushes it.
+Whether the page is published, its category and its schedule are in the **Page properties** column beside the text; a multi-language instance has a tab per language above the title. **Save**, always in view at the top, writes the file, commits it and pushes it.

@@ -10,7 +10,7 @@ It is optional, off until you set one, and a tile without one looks exactly as i
 
 ## Setting one
 
-In the admin area, project and category rows each have an **Edit** button, and the form has a cover field with an upload button, a small preview, and a way to clear it.
+In the admin area, project and category rows each have **Edit** in their **More** menu (⋯), and the form has a cover field with an upload button, a small preview, and a way to clear it.
 
 Uploading commits the file into the project's `assets/` folder immediately, exactly like the editor's **Insert image** does. Clearing only drops the reference and removes the `image:` key from the YAML — the file stays in `assets/`, where a page may well still be using it.
 
