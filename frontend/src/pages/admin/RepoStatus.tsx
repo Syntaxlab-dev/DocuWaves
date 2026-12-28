@@ -45,7 +45,7 @@ export function RepoStatusBar({
           <span className="text-[var(--muted)]">{commit}</span>
         </>
       ) : status.mode === "unrelated" ? (
-        <span className="text-red-500">
+        <span className="text-[var(--danger)]">
           {t("admin.repoUnrelated")}
           {status.error ? `: ${status.error}` : ""}
         </span>
@@ -55,7 +55,7 @@ export function RepoStatusBar({
           <span className="text-[var(--muted)]">{commit}</span>
         </>
       ) : (
-        <span className="text-red-500">
+        <span className="text-[var(--danger)]">
           {t("admin.repoDisconnected")}
           {status.error ? `: ${status.error}` : ""}
         </span>
@@ -95,7 +95,7 @@ export function RepoExposure({ status }: { status: ContentRepoStatus }) {
     return (
       <span
         className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-          danger ? "bg-red-500/15 text-red-600 dark:text-red-400" : "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+          danger ? "bg-[var(--danger-soft)] text-[var(--danger)]" : "bg-[var(--warning-soft)] text-[var(--warning)]"
         }`}
         role={danger ? "alert" : undefined}
       >

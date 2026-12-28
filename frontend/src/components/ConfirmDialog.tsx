@@ -87,7 +87,7 @@ export function ConfirmHost() {
       >
         <div className="flex gap-3">
           {pending.danger && (
-            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-red-500/10 text-red-600">
+            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--danger-soft)] text-[var(--danger)]">
               <AlertTriangle className="h-4 w-4" aria-hidden="true" />
             </span>
           )}
@@ -108,7 +108,7 @@ export function ConfirmHost() {
           </Button>
           <Button
             ref={confirmButton}
-            className={pending.danger ? "bg-red-600 text-white hover:bg-red-700" : undefined}
+            className={pending.danger ? "bg-[var(--danger)] text-[var(--danger-ink)] hover:opacity-90" : undefined}
             onClick={() => close(true)}
           >
             {pending.confirmLabel ?? "OK"}

@@ -132,7 +132,7 @@ export function TwoFactorCard() {
           {t("mfa.title")}
           <span
             className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-              status.enabled ? "bg-green-500/15 text-green-700 dark:text-green-400" : "bg-[var(--border)] text-[var(--muted)]"
+              status.enabled ? "bg-[var(--success-soft)] text-[var(--success)]" : "bg-[var(--border)] text-[var(--muted)]"
             }`}
           >
             {status.enabled ? t("mfa.on") : t("mfa.off")}
@@ -142,7 +142,7 @@ export function TwoFactorCard() {
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
         {codes && (
-          <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+          <div className="rounded-lg border border-[color-mix(in_srgb,var(--warning)_40%,transparent)] bg-[var(--warning-soft)] p-3 text-sm">
             <p className="mb-2 font-medium">{t("mfa.codesTitle")}</p>
             <p className="mb-2 text-xs text-[var(--muted)]">{t("mfa.codesHint")}</p>
             <ul className="mb-2 grid max-w-sm grid-cols-2 gap-x-6 gap-y-0.5 font-mono text-sm">

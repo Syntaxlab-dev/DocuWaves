@@ -292,7 +292,7 @@ export function PagesPanel({
                 ))}
             </select>
           )}
-          <Button size="sm" variant="outline" className="h-7 text-red-600" disabled={busy} onClick={() => void runBulk("delete")}>
+          <Button size="sm" variant="outline" className="h-7 text-[var(--danger)]" disabled={busy} onClick={() => void runBulk("delete")}>
             {t("bulk.delete")}
           </Button>
           <Button size="sm" variant="ghost" className="ml-auto h-7" onClick={() => setSelected(new Set())}>
@@ -416,7 +416,7 @@ export function PagesPanel({
                   [...new Set(names.map((n) => n.username))].join(", "),
                 );
                 return (
-                  <span className="inline-flex items-center text-amber-600 dark:text-amber-400" title={label} aria-label={label}>
+                  <span className="inline-flex items-center text-[var(--warning)]" title={label} aria-label={label}>
                     <PencilLine className="h-3.5 w-3.5" />
                   </span>
                 );
@@ -501,11 +501,11 @@ export function StatusChip({ published }: { published: boolean }) {
     <span
       className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 text-[11px] font-medium leading-5 ${
         published
-          ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+          ? "bg-[var(--success-soft)] text-[var(--success)]"
           : "bg-[var(--surface-2)] text-[var(--muted)]"
       }`}
     >
-      <span className={`h-1.5 w-1.5 rounded-full ${published ? "bg-emerald-500" : "bg-[var(--muted)]"}`} aria-hidden="true" />
+      <span className={`h-1.5 w-1.5 rounded-full ${published ? "bg-[var(--success)]" : "bg-[var(--muted)]"}`} aria-hidden="true" />
       {published ? t("admin.published") : t("admin.draft")}
     </span>
   );
