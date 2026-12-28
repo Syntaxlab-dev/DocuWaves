@@ -9,6 +9,7 @@ import { ContinueReading, DoneButton } from "@/components/ReadProgress";
 import { FocusMode } from "@/components/FocusMode";
 import { PageMenu, comparableVersions } from "@/components/PageMenu";
 import { PassageLink } from "@/components/PassageLink";
+import { PageNotices, StatusBadge } from "@/components/PageStatus";
 import { PrintLinks } from "@/components/PrintLinks";
 import { ReadAloud } from "@/components/ReadAloud";
 import { VersionChanges } from "@/components/VersionChanges";
@@ -184,7 +185,9 @@ export function PublicPage() {
           />
         </div>
       </div>
-      <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-[2.5rem] sm:leading-[1.15]">{data.page.title}</h1>
+      <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-[2.5rem] sm:leading-[1.15]">{data.page.title}
+        <StatusBadge status={data.page.meta?.status} />
+      </h1>
       {/* One quiet line under the title: how long, how current, who checked
           it -- what a reader weighs before starting, not after finishing.
           The date comes from the content repo's own log, not from the
@@ -210,7 +213,9 @@ export function PublicPage() {
               .replace("{date}", formatIsoDate(data.page.reviewed_at, uiLang))}
           </span>
         )}
+        {data.page.meta?.owner && <span>{t("page.owner").replace("{name}", data.page.meta.owner)}</span>}
       </p>
+      <PageNotices meta={data.page.meta} />
       <PageTags tags={data.page.meta?.tags} />
       {/* Between the title and the text, where it is read before the page
           is: what follows is not in the language that was asked for, and

@@ -4,6 +4,7 @@ import { IconTile } from "@/components/IconTile";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Check, ChevronRight, ListFilter, Menu, Search, X } from "lucide-react";
 import type { NavCategory, ProjectNav } from "@/lib/api";
+import { StatusBadge } from "@/components/PageStatus";
 import { FallbackBadge } from "@/components/FallbackBadge";
 import { categoryAncestors, visibleCategories } from "@/lib/nav";
 import { useI18n } from "@/lib/i18n";
@@ -284,6 +285,7 @@ export function DocsSidebar({
                             )}
                           >
                             {page.title}
+                            <StatusBadge status={page.status} />
                             {done.has(docPath(nav.project.slug, `/pages/${page.slug}`)) && (
                               <>
                                 <Check className="ml-1.5 inline h-3.5 w-3.5 align-[-2px] text-[var(--success)]" aria-hidden="true" />

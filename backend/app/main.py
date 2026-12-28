@@ -12,7 +12,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.auth_guard import AuthGuardMiddleware
 from app.routers import admin_content, api_tokens, auth, discovery, feeds, mcp, mfa, public_content, sitemap, sync, users
-from app.services import content_sync, content_versions, db, git_content_repo, metrics, quality, site_branding, scheduled_publish, seo, session_registry_store, session_secret, site_redirects
+from app.services import content_sync, content_versions, db, git_content_repo, metrics, page_expiry, quality, site_branding, scheduled_publish, seo, session_registry_store, session_secret, site_redirects
 from app import http_responses, version
 from app.settings import settings
 
@@ -43,6 +43,7 @@ async def _scheduled_publishing() -> None:
         await asyncio.sleep(scheduled_publish.TICK_SECONDS)
         try:
             await asyncio.to_thread(scheduled_publish.run_due)
+            await asyncio.to_thread(page_expiry.run_due)
         except Exception:  # noqa: BLE001 -- logged; the next tick tries again
             log.exception("Scheduled publishing failed")
 

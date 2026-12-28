@@ -138,7 +138,8 @@ def test_the_admin_sets_and_clears_properties(world, content):
     # Its own slug is not another name for it.
     assert r.json()["meta"] == {"description": "About API tokens.", "noindex": True, "aliases": ["api-keys"]}
     assert "noindex: true" in (content / "docs/api/tokens.md").read_text(encoding="utf-8")
-    world.put(url, json={}, headers={"Origin": "http://testserver"})
+    blank = {"description": "", "noindex": False, "aliases": []}
+    world.put(url, json=blank, headers={"Origin": "http://testserver"})
     assert set(frontmatter.loads((content / "docs/api/tokens.md").read_text(encoding="utf-8")).metadata) == {
         "title", "order", "published",
     }

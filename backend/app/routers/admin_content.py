@@ -55,6 +55,7 @@ from app.services import (
     page_finder,
     page_links,
     page_review,
+    page_moves,
     page_templates,
     pages_store,
     preview_links_store,
@@ -75,6 +76,7 @@ from app.services import (
     static_export,
     text_checks,
     translation_drafts,
+    trash,
     update_check,
     visibility,
     writing_help,
@@ -903,6 +905,77 @@ def admin_page_templates(language: str = ""):
     return {"templates": page_templates.list_templates(language)}
 
 
+class TemplateIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    description: str = Field(default="", max_length=200)
+    # The page whose text becomes the template.
+    page_id: int
+
+
+@router.post(
+    "/page-templates",
+    summary="Makes a page's text a template for new ones",
+    description="Written to `content/_templates/`. A template of the same name is replaced.",
+)
+def admin_save_template(body: TemplateIn, request: Request):
+    _require_content_repo()
+    page = pages_store.get_page(body.page_id)
+    if page is None:
+        raise HTTPException(status_code=404, detail="Page not found.")
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="A name is required.")
+    try:
+        path = page_templates.save_own(name, body.description.strip(), page["markdown_content"])
+        git_content_repo.commit_and_push([path], f"Save template: {name}", _author(request))
+    except git_content_repo.GitContentError as exc:
+        raise _git_error_response(exc) from exc
+    return {"ok": True}
+
+
+@router.delete("/page-templates/{slug}", summary="Deletes one of the site's own templates")
+def admin_delete_template(slug: str, request: Request):
+    _require_content_repo()
+    paths = page_templates.delete_own(slug)
+    if not paths:
+        raise HTTPException(status_code=404, detail="There is no such template.")
+    try:
+        git_content_repo.commit_and_push(paths, f"Delete template: {slug}", _author(request))
+    except git_content_repo.GitContentError as exc:
+        raise _git_error_response(exc) from exc
+    return {"ok": True}
+
+
+# ---- Trash (services/trash.py) ----
+
+
+@router.get("/trash", summary="Deleted pages that can be brought back, newest first")
+def admin_trash():
+    return {"pages": trash.listing()}
+
+
+class TrashIn(BaseModel):
+    sha: str = Field(max_length=64)
+    project_slug: str
+    slug: str
+
+
+@router.post(
+    "/trash/restore",
+    summary="Brings a deleted page back as a draft",
+    description="In every language that was deleted with it. 409 `no_category` when its project has none left.",
+)
+def admin_restore_deleted(body: TrashIn, request: Request):
+    project_access.require_write(request, body.project_slug)
+    _require_content_repo()
+    try:
+        return trash.restore(body.sha, body.project_slug, body.slug, _author(request))
+    except trash.RestoreError as exc:
+        raise HTTPException(status_code=404 if str(exc) == "not_found" else 409, detail=str(exc)) from exc
+    except git_content_repo.GitContentError as exc:
+        raise _git_error_response(exc) from exc
+
+
 @router.post("/pages")
 def admin_create_page(body: PageIn, request: Request):
     _require_content_repo()
@@ -1035,6 +1108,46 @@ def admin_update_page(page_id: int, body: PageIn, request: Request):
         "links_updated": links_updated,
         "secrets": _secrets_in(body.markdown_content),
     }
+
+
+@router.post(
+    "/pages/{page_id}/duplicate",
+    summary="A copy of the page, in every language, as a draft next to it",
+)
+def admin_duplicate_page(page_id: int, request: Request):
+    _require_content_repo()
+    try:
+        page = page_moves.duplicate(page_id, _author(request))
+    except git_content_repo.GitContentError as exc:
+        raise _git_error_response(exc) from exc
+    if page is None:
+        raise HTTPException(status_code=404, detail="Page not found.")
+    return {"id": page["id"], "slug": page["slug"], "language": page["language"], "title": page["title"]}
+
+
+class MoveToIn(BaseModel):
+    category_id: int
+
+
+@router.post(
+    "/pages/{page_id}/move-to",
+    summary="Moves the page to a category of another project",
+    description="Every language, with the images it uses. Links to it are updated and its old address leads to the "
+    "new one. In a project that needs approval it arrives as a draft. 409 `pending_changes` while a proposal for "
+    "the page waits for approval.",
+)
+def admin_move_page_to_project(page_id: int, body: MoveToIn, request: Request):
+    category = categories_store.get_category(body.category_id)
+    if pages_store.get_page(page_id) is None or category is None:
+        raise HTTPException(status_code=404, detail="Page or category not found.")
+    project_access.require_write(request, project_id=category["project_id"])
+    _require_content_repo()
+    try:
+        return page_moves.move_to_project(page_id, body.category_id, _author(request))
+    except page_moves.MoveError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except git_content_repo.GitContentError as exc:
+        raise _git_error_response(exc) from exc
 
 
 @router.post("/pages/{page_id}/publish")
@@ -1267,18 +1380,24 @@ class PageMetaIn(BaseModel):
     noindex: bool = False
     aliases: list[str] = Field(default_factory=list, max_length=content_files.MAX_ALIASES)
     tags: list[str] = Field(default_factory=list, max_length=content_files.MAX_TAGS)
+    status: str = Field(default="", max_length=20)
+    owner: str = Field(default="", max_length=content_files.MAX_OWNER)
+    expires: str = Field(default="", max_length=10)
+    on_expiry: str = Field(default="", max_length=20)
 
 
 @router.put(
     "/pages/{page_id}/meta",
-    summary="A page's optional properties: description, preview image, search engines, further addresses",
-    description="Replaces all four; blank ones are taken out of the file. Per language. 409 `review_required` "
-    "when the description or image of a live page would change in a project that needs approval.",
+    summary="A page's optional properties: tags, status, owner, expiry, description, preview image, further addresses",
+    description="Sets the ones that are sent; blank ones are taken out of the file. Per language. `status`: `new`, "
+    "`beta` or `deprecated`. `expires`: a day like 2027-01-31, with `on_expiry` `unpublish` to take the page off the "
+    "site after it. 409 `review_required` when words readers see on a live page would change in a project that needs "
+    "approval.",
 )
 def admin_set_page_meta(page_id: int, body: PageMetaIn, request: Request):
     _require_content_repo()
     try:
-        page = pages_store.set_meta(page_id, body.model_dump(), _author(request))
+        page = pages_store.set_meta(page_id, body.model_dump(exclude_unset=True), _author(request))
     except pages_store.ReviewRequiredError as exc:
         raise HTTPException(status_code=409, detail="review_required") from exc
     except git_content_repo.GitContentError as exc:

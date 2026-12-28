@@ -78,6 +78,7 @@ export interface PageSummary {
 
 export interface NavPage extends PageSummary {
   sort_order: number;
+  status?: PageStatus | "";
 }
 
 /** One frozen documentation version of a project, as _versions.yml records
@@ -158,7 +159,15 @@ export interface PageMeta {
   noindex?: boolean;
   aliases?: string[];
   tags?: string[];
+  status?: PageStatus | "";
+  /** Who to ask about this page. */
+  owner?: string;
+  /** The last day (2027-01-31) on which it is right. */
+  expires?: string;
+  on_expiry?: "unpublish" | "";
 }
+
+export type PageStatus = "new" | "beta" | "deprecated";
 
 /** One place in a page that could be better (backend services/quality.py). */
 export interface QualityFinding {
@@ -181,6 +190,7 @@ export type QualityCheckCode =
   | "missing_alt"
   | "heading_jump"
   | "todo"
+  | "expired"
   | "duplicate_title"
   | "duplicate_text"
   | "long_page"

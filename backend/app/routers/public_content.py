@@ -191,6 +191,7 @@ def public_get_project_nav(
                 "sort_order": page["sort_order"],
                 "language": page["language"],
                 "fallback": page["fallback"],
+                "status": page["status"],
             }
         )
 

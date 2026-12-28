@@ -59,6 +59,7 @@ git_content_repo.commit_and_push() expects for staging.
 
 import logging
 import re
+from datetime import date, datetime
 import shutil
 from pathlib import Path
 
@@ -103,6 +104,11 @@ def is_reserved(name: str) -> bool:
 
 def _rel(path: Path) -> str:
     return str(path.relative_to(Path(settings.content_repo_path)))
+
+
+def repo_relative(path: Path) -> str:
+    """The form git_content_repo.commit_and_push() stages."""
+    return _rel(path)
 
 
 def make_slug(name: str) -> str:
@@ -718,7 +724,14 @@ META_KEYS = (
     "noindex",  # true: readable, but search engines are asked to leave it out
     "aliases",  # further names (slugs) this page answers to
     "tags",  # topics, across categories
+    "status",  # one of PAGE_STATUS, shown beside the title and in the contents
+    "owner",  # who to ask about this page
+    "expires",  # the last day (2027-01-31) on which it is right
+    "on_expiry",  # "unpublish": and after that day it becomes a draft by itself
 )
+PAGE_STATUS = ("new", "beta", "deprecated")
+ON_EXPIRY = ("unpublish",)
+MAX_OWNER = 80
 MAX_DESCRIPTION = 300
 MAX_ALIASES = 20
 MAX_TAGS = 20
@@ -735,6 +748,18 @@ def extra_from(metadata: dict) -> dict:
 
 def read_extra(path: Path) -> dict:
     return extra_from(_read_page_file(path).metadata) if path.exists() else {}
+
+
+def _day(value) -> str:
+    """An ISO date, "" for anything else. YAML reads an unquoted one as a
+    date of its own."""
+    if isinstance(value, datetime):
+        value = value.date()
+    text = value.isoformat() if isinstance(value, date) else value.strip() if isinstance(value, str) else ""
+    try:
+        return date.fromisoformat(text).isoformat()
+    except ValueError:
+        return ""
 
 
 def page_meta(metadata: dict) -> dict:
@@ -768,6 +793,17 @@ def page_meta(metadata: dict) -> dict:
                     tags.setdefault(name.casefold(), name)
         if tags:
             meta["tags"] = list(tags.values())[:MAX_TAGS]
+    if metadata.get("status") in PAGE_STATUS:
+        meta["status"] = metadata["status"]
+    owner = " ".join(_text_field(metadata, "owner").split())[:MAX_OWNER].strip()
+    if owner:
+        meta["owner"] = owner
+    expires = _day(metadata.get("expires"))
+    if expires:
+        meta["expires"] = expires
+        # Says nothing without a day to do it on.
+        if metadata.get("on_expiry") in ON_EXPIRY:
+            meta["on_expiry"] = metadata["on_expiry"]
     return meta
 
 
