@@ -94,6 +94,10 @@ Install it like this.
 | `reviewed_by` | string | *(none)* | Who checked this text. Written only together with `reviewed_at`, and dropped when the body changes |
 | `reviewed_at` | string | *(none)* | `YYYY-MM-DD`. Quote it — unquoted, YAML reads it back as a date object rather than a string |
 | `review_status`, `review_*` | strings | *(none)* | Written by the [approval workflow](/p/docuwaves/pages/approval-before-publishing) on the text under review; removed again on approval. Not meant to be edited by hand |
+| `description` | string | *(first paragraph)* | One or two sentences for search results and [link previews](/p/docuwaves/pages/for-search-engines-and-other-programs). At most 300 characters |
+| `image` | string | *(category or project cover)* | Picture for link previews, relative to the page: `../assets/x.png` |
+| `noindex` | boolean | `false` | `true` keeps the page out of search engines. It stays readable |
+| `aliases` | list of strings | *(none)* | Further names that redirect to this page. At most 20 |
 | `slug` | string | *(the file name)* | Docs-as-code only: pins the page's address |
 | `draft` | boolean | `false` | Docs-as-code only: `true` keeps a synced page a draft |
 
@@ -101,6 +105,9 @@ DocuWaves writes the first three keys always, and the review pair only when
 there is one — a page nobody has reviewed carries neither key, so an
 instance that never uses the feature sees no change in any of its files.
 See [Review notes](/p/docuwaves/pages/review-notes).
+
+A key DocuWaves does not know stays in the file when the page is saved, so
+another tool can keep its own fields there.
 
 The filename carries the language — a plain `<slug>.md` is the default language — and the slug is the part before any language code.
 
@@ -129,6 +136,20 @@ versions:
 | `versions[].released` | date or string | `""` | An unquoted ISO date is a real YAML date; anything else is kept verbatim |
 
 An entry whose `id` is unusable, reserved (`current`, `assets`, `c`, `pages`) or duplicated is dropped and logged. See [Freezing a version](/p/docuwaves/pages/freezing-a-version).
+
+## `content/_redirects.yml`
+
+Old addresses and where they lead now, for documentation that lived somewhere
+else before. See [Redirects from old addresses](/p/docuwaves/pages/for-search-engines-and-other-programs).
+
+```yaml
+paths:
+  /docs/install.html: /p/guide/pages/installation
+  /wiki/*: /p/wiki/pages/*
+```
+
+A target starts with `/`, `http://` or `https://`. Any other entry is ignored
+and logged.
 
 ## What happens to a field you get wrong
 

@@ -187,7 +187,7 @@ def _accent(data: dict) -> str:
     value = data.get("accent")
     if isinstance(value, str) and _ACCENT_RE.match(value.strip()):
         return value.strip().lower()
-    # "" rather than the stylesheet's own #4f6df5: the built-in accent has a
+    # "" rather than the stylesheet's own #0b63ce: the built-in accent has a
     # DIFFERENT value in dark mode, so answering with the light-mode hex here
     # would silently break dark mode for every unbranded instance. Empty
     # means "don't override anything", which both modes already handle.

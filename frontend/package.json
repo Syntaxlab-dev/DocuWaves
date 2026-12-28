@@ -12,6 +12,8 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@fontsource-variable/figtree": "^6.0.0",
+    "@fontsource-variable/jetbrains-mono": "^6.0.1",
     "@milkdown/kit": "7.23.0",
     "@radix-ui/react-slot": "^1.5.0",
     "class-variance-authority": "^0.7.1",

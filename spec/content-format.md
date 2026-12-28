@@ -1,6 +1,6 @@
 # The DocuWaves content format
 
-**Version 1.0 (draft)** · 2026-11-27
+**Version 1.1 (draft)** · 2026-12-28
 
 This document describes how documentation is stored as files: a tree of
 plain Markdown and YAML that any tool can read and write without DocuWaves.
@@ -33,10 +33,11 @@ All paths below are relative to it.
 ```
 _site.yml                          site settings (optional)
 _site/                             files the site settings point at
+_redirects.yml                     old addresses of the whole site (section 8.2)
 <project>/
   _project.yml                     marks the directory as a project
   _versions.yml                    only for a versioned project (section 7)
-  _redirects.yml                   old page slugs (section 8)
+  _redirects.yml                   old page slugs (section 8.1)
   assets/                          images and files pages link to
   <category>/
     _category.yml                  marks the directory as a category
@@ -215,8 +216,15 @@ Install it like this.
 | `reviewed_by` | string | `""` | Who last checked the text |
 | `reviewed_at` | string | `""` | When, as `YYYY-MM-DD`. Writers MUST quote it |
 | `review_status`, `review_*` | string | `""` | Written by the approval workflow |
+| `description` | string | `""` | One or two sentences for search engines and link previews. White space is collapsed. A reader MAY cut it after 300 characters |
+| `image` | string | `""` | A picture for link previews, as a path relative to the page file (section 6.2) |
+| `noindex` | boolean | `false` | `true` asks search engines to leave the page out. It stays readable |
+| `aliases` | list of strings | `[]` | Further slugs that lead to this page (section 8.1). At most 20 |
 | `slug` | string | — | Docs-as-code only |
 | `draft` | boolean | `false` | Docs-as-code only |
+
+The last four before `slug` are per language, like the title. A writer MUST
+keep a frontmatter key it does not know when it rewrites a page file.
 
 ### 6.1 The body
 
@@ -274,6 +282,8 @@ order. Directories of the project that are not one of them are ignored.
 
 ## 8. Redirects
 
+### 8.1 Page slugs
+
 `<project>/_redirects.yml` keeps old page slugs working after a rename:
 
 ```yaml
@@ -288,6 +298,29 @@ steps or at a slug it has already visited. If no page has the slug it
 stops at, there is no redirect. A reader SHOULD report `redirect-loop` for
 a chain that comes back to a slug it already visited. Keys and values are
 read as text and trimmed, and entries with an empty side are dropped.
+
+An alias of a published page (section 6) works like an entry here, in the
+versions that hold the page. An entry in the file wins over an alias, and of
+two pages that claim the same alias the one with the lower slug wins.
+
+### 8.2 Addresses of the whole site
+
+`_redirects.yml` directly in `content/` sends any other address on, for
+documentation that lived somewhere else before:
+
+```yaml
+paths:
+  /docs/install.html: /p/guide/pages/installation
+  /wiki/*: /p/wiki/pages/*
+```
+
+A key is a path on the site, compared without a trailing slash and without
+percent-escapes. A key that ends in `/*` matches every path below it, and a
+`*` at the end of its value stands for the part it matched. An exact key
+wins over one with `*`, and a longer one over a shorter. A value MUST start
+with `/`, `http://` or `https://`, and MUST NOT start with `//`. A reader
+drops any other entry and reports `field-invalid`. As in 8.1, an entry is
+only used when nothing else answers at the address.
 
 ## 9. Diagnostics
 
@@ -329,4 +362,6 @@ shape is described in [conformance/README.md](conformance/README.md).
   1.0 report it as `unknown-key` or ignore it as reserved, and keep working.
 - A change to what an existing file means is a **major** version (2.0).
 
-This is version 1.0. It describes the format DocuWaves 2.3 reads and writes.
+Version 1.1 adds the page fields `description`, `image`, `noindex` and
+`aliases`, and the site-wide `_redirects.yml`. It describes the format
+DocuWaves 3.0 reads and writes. Version 1.0 was DocuWaves 2.3.

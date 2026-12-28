@@ -236,7 +236,7 @@ export function PreviewLinksPanel({ pageId }: { pageId: number }) {
       <p className="mt-1 text-xs text-[var(--muted)]">{t("admin.previewLinkEndsWhen")}</p>
 
       {created && (
-        <div className="mt-2 flex flex-col gap-1.5 rounded-lg border border-amber-500/60 bg-amber-500/10 px-3 py-2">
+        <div className="mt-2 flex flex-col gap-1.5 rounded-lg border border-[color-mix(in_srgb,var(--warning)_40%,transparent)] bg-[var(--warning-soft)] px-3 py-2">
           <div className="flex flex-wrap items-center gap-2">
             <code className="min-w-0 flex-1 break-all rounded border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 font-mono text-xs">
               {created.url}

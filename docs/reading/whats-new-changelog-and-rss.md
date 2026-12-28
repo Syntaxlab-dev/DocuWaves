@@ -15,6 +15,9 @@ The same list is an **RSS feed**: `/feed.xml` for the whole site,
 `?lang=en` for another language. Every page announces the site feed in its
 `<head>`, so a feed reader finds it from wherever somebody subscribes.
 
+Every feed also exists as **JSON Feed**, for a script or a widget that would
+rather not read XML: write `feed.json` in place of `feed.xml`.
+
 ## Following one page or one category
 
 A reader who only cares about part of the docs can subscribe to just that.

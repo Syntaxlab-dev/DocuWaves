@@ -159,9 +159,9 @@ export function ReviewPanel({
   }
 
   const tone = changesRequested
-    ? "border-red-400/60 bg-red-500/10 text-red-700 dark:text-red-300"
+    ? "border-[color-mix(in_srgb,var(--danger)_40%,transparent)] bg-[var(--danger-soft)] text-[var(--danger)]"
     : submitted
-      ? "border-sky-400/60 bg-sky-500/10 text-sky-800 dark:text-sky-300"
+      ? "border-[color-mix(in_srgb,var(--accent)_40%,transparent)] bg-[var(--accent-soft)] text-[var(--accent)]"
       : "border-[var(--border)] bg-[var(--surface-2)] text-[var(--ink)]";
 
   return (
@@ -517,10 +517,10 @@ export function ReviewMark({ variants }: { variants: Page[] }) {
   let tone = "text-[var(--muted)]";
   if (variants.some((v) => v.review_status === "pending")) {
     label = t("review.markPending");
-    tone = "text-sky-700 dark:text-sky-300";
+    tone = "text-[var(--accent)]";
   } else if (variants.some((v) => v.review_status === "changes_requested")) {
     label = t("review.markChanges");
-    tone = "text-red-600 dark:text-red-400";
+    tone = "text-[var(--danger)]";
   } else if (variants.some((v) => v.has_pending)) {
     label = t("review.markProposal");
   }

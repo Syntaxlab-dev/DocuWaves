@@ -217,13 +217,13 @@ export function ApiTokensCard({ projects, onClose }: { projects: Project[]; onCl
               readers see, so it says so in plain words rather than leaving
               "write" to speak for itself. */}
           {scope === "sync" ? (
-            <p className="flex items-start gap-2 rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+            <p className="flex items-start gap-2 rounded-lg border border-[color-mix(in_srgb,var(--warning)_40%,transparent)] bg-[var(--warning-soft)] px-3 py-2 text-sm">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--warning)]" aria-hidden="true" />
               <span>{t("sync.scopeHint")}</span>
             </p>
           ) : scope === "write" ? (
-            <p className="flex items-start gap-2 rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+            <p className="flex items-start gap-2 rounded-lg border border-[color-mix(in_srgb,var(--warning)_40%,transparent)] bg-[var(--warning-soft)] px-3 py-2 text-sm">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--warning)]" aria-hidden="true" />
               <span>{t("admin.tokenScopeWriteHint")}</span>
             </p>
           ) : (
@@ -256,7 +256,7 @@ export function TokenRow({ token, onRevoke }: { token: ApiToken; onRevoke: () =>
       <span className="font-medium">{token.name}</span>
       <span
         className={`rounded border px-1.5 text-xs uppercase leading-5 ${
-          write ? "border-amber-500/60 text-amber-600" : "border-[var(--border)] text-[var(--muted)]"
+          write ? "border-[color-mix(in_srgb,var(--warning)_40%,transparent)] text-[var(--warning)]" : "border-[var(--border)] text-[var(--muted)]"
         }`}
       >
         {token.scope === "sync"
@@ -265,7 +265,7 @@ export function TokenRow({ token, onRevoke }: { token: ApiToken; onRevoke: () =>
             ? t("admin.tokenScopeWrite")
             : t("admin.tokenScopeRead")}
       </span>
-      <span className={`text-xs ${expired ? "text-red-500" : "text-[var(--muted)]"}`}>
+      <span className={`text-xs ${expired ? "text-[var(--danger)]" : "text-[var(--muted)]"}`}>
         {!token.expires_at
           ? t("admin.tokenNoExpiry")
           : expired

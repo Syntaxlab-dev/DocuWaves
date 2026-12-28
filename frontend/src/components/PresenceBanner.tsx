@@ -17,7 +17,7 @@ export function PresenceBanner({ others }: { others: PresenceEntry[] }) {
   if (others.length === 0) return null;
   return (
     <div
-      className="mb-3 flex gap-2 rounded-lg border border-amber-400/60 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300"
+      className="mb-3 flex gap-2 rounded-lg border border-[color-mix(in_srgb,var(--warning)_40%,transparent)] bg-[var(--warning-soft)] px-3 py-2 text-sm text-[var(--warning)]"
       role="status"
     >
       <Users className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />

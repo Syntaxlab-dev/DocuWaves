@@ -150,3 +150,33 @@ Effort: **S** up to a day, **M** two to five days, **L** more than a week.
 | ✅ | Icons from one consistent set for categories and projects, as an alternative to emoji | M |
 | ✅ | An accessibility pass: focus rings, WCAG AA contrast, skip link, labels, an automated axe check in CI | M |
 | ✅ | Admin and editor usable on tablets and phones | M |
+
+## v3.0: found, written, read, run
+
+In progress. More than 100 features and 50 improvements, in seven packages.
+
+### Package 1: found by people, search engines and programs
+
+| | Item | Effort |
+|---|---|---|
+| ✅ | Page properties: description, preview picture, noindex, further addresses | M |
+| ✅ | Redirects from any old address, with wildcards | M |
+| ✅ | `llms.txt` and `llms-full.txt`, for the site and per project; `AI_CRAWLERS=off` | M |
+| ✅ | Every page as Markdown under its address plus `.md` | S |
+| ✅ | JSON Feed next to every RSS feed | S |
+| ✅ | OpenSearch with title suggestions, oEmbed cards, README badges, `security.txt` | M |
+| ✅ | Sitemap with language alternates, split above 50,000 addresses | S |
+| ✅ | Compressed answers, `304 Not Modified`, security headers on every answer | S |
+| ✅ | Unknown frontmatter keys survive a save | S |
+| ✅ | Content format 1.1, with a conformance case and linter checks | S |
+
+### Packages 2 to 7
+
+| | Item | Effort |
+|---|---|---|
+| ⬜ | 2: more building blocks for writing | L |
+| ⬜ | 3: a better search | L |
+| ⬜ | 4: reading comfort | L |
+| ⬜ | 5: quality checks for the content | L |
+| ⬜ | 6: working together | L |
+| ⬜ | 7: automation and operation | L |

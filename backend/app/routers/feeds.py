@@ -1,4 +1,4 @@
-"""RSS feeds of the changelog: /feed.xml for the whole site,
+"""Feeds of the changelog: /feed.xml for the whole site,
 /p/<project>/feed.xml for one project, /p/<project>/c/<category>/feed.xml
 for one category and /p/<project>/pages/<page>/feed.xml for one page --
 `?lang=` for a language other than the default one. Each sits next to the
@@ -18,13 +18,17 @@ RSS 2.0 rather than Atom: it is what every reader, every "subscribe" button
 and every chat integration (Slack's /feed, Discord bots, Mattermost)
 understands without asking. The items are the changelog's own (services/
 changelog.py) -- published pages only, never an author or commit message.
+
+Each of the four also answers at /feed.json, in the JSON Feed format
+(https://jsonfeed.org/version/1.1): the same items for a script or a widget
+that would rather not parse XML.
 """
 from email.utils import format_datetime
 from datetime import datetime
 from xml.sax.saxutils import escape
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 
 from app.services import (
     categories_store,
@@ -65,9 +69,10 @@ def _rfc822(timestamp: str) -> str:
         return ""
 
 
-def feed_xml(
+def _feed(
     base: str, language: str, project: dict | None, category: dict | None = None, page: dict | None = None
-) -> str:
+) -> dict:
+    """What both formats are written from."""
     branding = site_branding.read_branding()
     site_name = site_languages.pick(branding["name"], branding.get("name_i18n") or {}, language)
     labels = _labels(language)
@@ -99,48 +104,102 @@ def feed_xml(
     for entry in selected:
         default = content_versions.default_version(entry["project_slug"])
         link = seo.page_url(base, lang_prefix, entry["project_slug"], default, default, entry["page_slug"])
-        # The guid changes with the date, so an update is a NEW item to a feed
-        # reader -- the same guid would be taken as "already read".
-        guid = f"{link}#{entry['kind']}-{entry['date']}"
-        items.append(
-            "    <item>\n"
-            f"      <title>{escape(labels[entry['kind']])}: {escape(entry['title'])}</title>\n"
-            f"      <link>{escape(link)}</link>\n"
-            f'      <guid isPermaLink="false">{escape(guid)}</guid>\n'
-            f"      <pubDate>{_rfc822(entry['timestamp'])}</pubDate>\n"
-            f"      <category>{escape(entry['project_name'])} / {escape(entry['category_name'])}</category>\n"
-            f"      <description>{escape(entry['summary'])}</description>\n"
-            "    </item>\n"
-        )
+        items.append({
+            "title": f"{labels[entry['kind']]}: {entry['title']}",
+            "link": link,
+            # The guid changes with the date, so an update is a NEW item to a
+            # feed reader -- the same guid would be taken as "already read".
+            "guid": f"{link}#{entry['kind']}-{entry['date']}",
+            "timestamp": entry["timestamp"],
+            "category": f"{entry['project_name']} / {entry['category_name']}",
+            "summary": entry["summary"],
+        })
+    return {"title": title, "home": home, "language": language, "items": items}
+
+
+def feed_xml(
+    base: str, language: str, project: dict | None, category: dict | None = None, page: dict | None = None
+) -> str:
+    feed = _feed(base, language, project, category, page)
+    items = [
+        "    <item>\n"
+        f"      <title>{escape(item['title'])}</title>\n"
+        f"      <link>{escape(item['link'])}</link>\n"
+        f'      <guid isPermaLink="false">{escape(item["guid"])}</guid>\n'
+        f"      <pubDate>{_rfc822(item['timestamp'])}</pubDate>\n"
+        f"      <category>{escape(item['category'])}</category>\n"
+        f"      <description>{escape(item['summary'])}</description>\n"
+        "    </item>\n"
+        for item in feed["items"]
+    ]
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<rss version="2.0">\n'
         "  <channel>\n"
-        f"    <title>{escape(title)}</title>\n"
-        f"    <link>{escape(home)}</link>\n"
-        f"    <description>{escape(title)}</description>\n"
+        f"    <title>{escape(feed['title'])}</title>\n"
+        f"    <link>{escape(feed['home'])}</link>\n"
+        f"    <description>{escape(feed['title'])}</description>\n"
         + (f"    <language>{escape(language)}</language>\n" if language else "")
         + "".join(items)
         + "  </channel>\n</rss>\n"
     )
 
 
+def _json_feed(feed: dict, feed_url: str) -> Response:
+    document = {
+        "version": "https://jsonfeed.org/version/1.1",
+        "title": feed["title"],
+        "home_page_url": feed["home"],
+        "feed_url": feed_url,
+        **({"language": feed["language"]} if feed["language"] else {}),
+        "items": [
+            {
+                "id": item["guid"],
+                "url": item["link"],
+                "title": item["title"],
+                "content_text": item["summary"],
+                "date_published": item["timestamp"],
+                "tags": [item["category"]],
+            }
+            for item in feed["items"]
+        ],
+    }
+    return JSONResponse(
+        document,
+        media_type="application/feed+json",
+        # Readable from a script on another site, like the search widget.
+        headers={"Cache-Control": _CACHE, "Access-Control-Allow-Origin": "*"},
+    )
+
+
+def _answer(
+    request: Request, language: str, project: dict | None, category: dict | None = None, page: dict | None = None
+) -> Response:
+    base = seo.public_base_url(request)
+    if request.url.path.endswith(".json"):
+        query = f"?{request.url.query}" if request.url.query else ""
+        return _json_feed(_feed(base, language, project, category, page), base + request.url.path + query)
+    return _response(feed_xml(base, language, project, category, page))
+
+
 def _response(body: str) -> Response:
     return Response(body, media_type="application/rss+xml; charset=utf-8", headers={"Cache-Control": _CACHE})
 
 
+@router.api_route("/feed.json", methods=["GET", "HEAD"], include_in_schema=False)
 @router.api_route("/feed.xml", methods=["GET", "HEAD"], summary="RSS feed: new and updated pages, whole site")
 def site_feed(request: Request, lang: str | None = Query(default=None, max_length=20)):
-    return _response(feed_xml(seo.public_base_url(request), _language(lang), None))
+    return _answer(request, _language(lang), None)
 
 
+@router.api_route("/p/{project_slug}/feed.json", methods=["GET", "HEAD"], include_in_schema=False)
 @router.api_route(
     "/p/{project_slug}/feed.xml", methods=["GET", "HEAD"], summary="RSS feed: new and updated pages, one project"
 )
 def project_feed(project_slug: str, request: Request, lang: str | None = Query(default=None, max_length=20)):
     language = _language(lang)
     project = _public_project(project_slug, language)
-    return _response(feed_xml(seo.public_base_url(request), language, project))
+    return _answer(request, language, project)
 
 
 def _public_project(project_slug: str, language: str) -> dict:
@@ -152,6 +211,7 @@ def _public_project(project_slug: str, language: str) -> dict:
     return project
 
 
+@router.api_route("/p/{project_slug}/c/{category_slug}/feed.json", methods=["GET", "HEAD"], include_in_schema=False)
 @router.api_route(
     "/p/{project_slug}/c/{category_slug}/feed.xml",
     methods=["GET", "HEAD"],
@@ -167,9 +227,10 @@ def category_feed(
     # Only a category a reader can see: one with a published page in it.
     if category is None or not pages_store.list_pages(category["id"], published_only=True):
         raise HTTPException(status_code=404, detail="Category not found.")
-    return _response(feed_xml(seo.public_base_url(request), language, project, category=category))
+    return _answer(request, language, project, category=category)
 
 
+@router.api_route("/p/{project_slug}/pages/{page_slug}/feed.json", methods=["GET", "HEAD"], include_in_schema=False)
 @router.api_route(
     "/p/{project_slug}/pages/{page_slug}/feed.xml",
     methods=["GET", "HEAD"],
@@ -183,4 +244,4 @@ def page_feed(project_slug: str, page_slug: str, request: Request, lang: str | N
     # A draft has no feed: from out here it does not exist.
     if page is None:
         raise HTTPException(status_code=404, detail="Page not found.")
-    return _response(feed_xml(seo.public_base_url(request), language, project, page=page))
+    return _answer(request, language, project, page=page)

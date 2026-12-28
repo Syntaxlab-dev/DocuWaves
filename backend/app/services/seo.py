@@ -55,9 +55,9 @@ from urllib.parse import quote
 
 from app.services import (
     categories_store,
+    content_assets,
     content_files,
     content_versions,
-    page_redirects,
     pages_store,
     projects_store,
     prose,
@@ -234,6 +234,8 @@ class Meta:
     # the right shape for "an English page containing a German article" and
     # keeps the server's first answer and the client's later ones identical.
     document_language: str = ""
+    # Scheme and host, for the links about the site as a whole.
+    site_base: str = ""
     noindex: bool = False
     # (hreflang, absolute URL), including the x-default entry. Empty on a
     # single-language instance and on any page whose canonical points
@@ -246,6 +248,9 @@ class Meta:
     # On a category or a page: the feed of just that one, so "subscribe"
     # in a reader offers what the visitor is looking at as well. (title, url)
     topic_feed: tuple[str, str] | None = None
+    # The same page as Markdown (routers/discovery.py), for a reader that
+    # wants the text without the app around it.
+    markdown_url: str = ""
 
 
 def _language(lang: str) -> str:
@@ -332,6 +337,7 @@ def _defaults(base: str, lang: str, branding: dict, noindex: bool) -> Meta:
         document_language=lang,
         noindex=noindex,
         feed_url=f"{base}/feed.xml" + _feed_query(lang),
+        site_base=base,
     )
 
 
@@ -486,7 +492,7 @@ def _page_meta(base: str, route: Route, lang: str, branding: dict) -> Meta | Non
     meta.title = page["title"]
     meta.og_type = "article"
     body = snippets.resolve(page["markdown_content"], project["slug"], page["version"], page["language"])
-    meta.description = _summarize(body) or meta.description
+    meta.description = page["meta"].get("description") or _summarize(body) or meta.description
     # The language actually SERVED, which is not always the one in the URL:
     # a page with no translation yet is served in the best language there is
     # (with a notice on the page saying so). og:locale and inLanguage
@@ -495,7 +501,17 @@ def _page_meta(base: str, route: Route, lang: str, branding: dict) -> Meta | Non
     # answer that is simply false. `document_language` stays the reader's;
     # see the Meta fields for the difference.
     meta.language = page["language"]
-    meta.image = _absolute(base, category["image_url"]) or _absolute(base, project["image_url"]) or meta.image
+    # The page's own picture first; its path is relative to the page's file,
+    # which sits in the same directory as the category's _category.yml.
+    own_image = content_assets.category_cover_url(
+        project["slug"], page["version"], category["slug"], page["meta"].get("image", "")
+    )
+    meta.image = (
+        _absolute(base, own_image)
+        or _absolute(base, category["image_url"])
+        or _absolute(base, project["image_url"])
+        or meta.image
+    )
 
     # ---- Old versions must not compete with the current one ----
     #
@@ -529,12 +545,20 @@ def _page_meta(base: str, route: Route, lang: str, branding: dict) -> Meta | Non
             base, lang, f"{page['title']} – {project['name']}", "p", project["slug"], "pages", page["slug"]
         )
     meta.noindex = canonical_version != default
+    if page["meta"].get("noindex"):
+        # Asked for by the author. Then it is its own canonical too: never a
+        # noindex together with a canonical that points elsewhere (above).
+        meta.noindex = True
+        if canonical_version != version:
+            meta.canonical = ""
     # hreflang only on a page that is its own canonical. Every alternate has
     # to be self-canonical for the set to mean anything; a frozen page that
     # points elsewhere is described by the alternates the page it points at
     # emits.
     if canonical_version == version:
         meta.alternates = _alternates(base, tail)
+
+    meta.markdown_url = page_url(base, lang, project["slug"], version, default, page["slug"]) + ".md"
 
     updated = pages_store.last_updated(project["slug"], category["slug"], page)[:10]
     article = {
@@ -594,13 +618,41 @@ def page_redirect(full_path: str) -> str | None:
         project, version, _ = context
         if pages_store.resolve_page(project["id"], route.page, lang, published_only=True, version=version):
             return None
-        target = page_redirects.resolve(project["slug"], route.page)
+        target = pages_store.moved_to(project, route.page, version)
         if not target or not pages_store.resolve_page(project["id"], target, lang, published_only=True, version=version):
             return None
         return "/" + full_path.strip("/").rsplit("/", 1)[0] + "/" + target
     except Exception:
         log.exception("Could not look up a page redirect for %r", full_path)
         return None
+
+
+# First segments the app itself answers (frontend/src/App.tsx). An operator's
+# own redirect (services/site_redirects.py) never takes one of them over.
+_APP_PATHS = {"admin", "api", "assets", "search", "changes", "login", "preview"}
+
+
+def is_unclaimed(full_path: str) -> bool:
+    """Whether nothing on this site answers at that address, so a redirect
+    from it hides nothing. A private project counts as answering: signed-in
+    readers have pages there, and nobody else needs to be told anything."""
+    route = parse_route(full_path)
+    if route.kind in ("admin", "home"):
+        return False
+    segments = [s for s in full_path.split("/") if s]
+    if route.lang:
+        segments = segments[1:]
+    if not segments:
+        return False
+    if segments[0] != "p":
+        return segments[0] not in _APP_PATHS
+    lang = _language(route.lang)
+    project = projects_store.get_project_by_slug(segments[1], lang) if len(segments) > 1 else None
+    if project is None:
+        return True
+    if project.get("private") or route.kind not in _BUILDERS:
+        return False
+    return _BUILDERS[route.kind]("", route, lang, site_branding.read_branding()) is None
 
 
 def build_meta(route: Route, base: str) -> Meta:
@@ -680,6 +732,22 @@ def render_head(meta: Meta) -> str:
     if meta.feed_url:
         lines.append(
             f'<link rel="alternate" type="application/rss+xml" title="{_attr(meta.site_name)}" href="{_attr(meta.feed_url)}" />'
+        )
+    if meta.site_base:
+        lines.append(
+            f'<link rel="alternate" type="application/feed+json" title="{_attr(meta.site_name)}" '
+            f'href="{_attr(meta.feed_url.replace("/feed.xml", "/feed.json"))}" />'
+        )
+        lines.append(
+            f'<link rel="search" type="application/opensearchdescription+xml" title="{_attr(meta.site_name)}" '
+            f'href="{_attr(meta.site_base)}/opensearch.xml" />'
+        )
+    if meta.markdown_url:
+        lines.append(f'<link rel="alternate" type="text/markdown" href="{_attr(meta.markdown_url)}" />')
+    if meta.canonical and meta.site_base and not meta.noindex:
+        lines.append(
+            f'<link rel="alternate" type="application/json+oembed" title="{_attr(meta.title)}" '
+            f'href="{_attr(meta.site_base)}/oembed?url={quote(meta.canonical, safe="")}" />'
         )
     if meta.topic_feed:
         lines.append(

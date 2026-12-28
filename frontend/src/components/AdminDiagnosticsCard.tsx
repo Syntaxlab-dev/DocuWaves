@@ -117,7 +117,7 @@ export function AdminDiagnosticsCard({ onClose }: { onClose: () => void }) {
                   ) : check.ok ? (
                     <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)]" aria-hidden="true" />
                   ) : (
-                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--warning)]" aria-hidden="true" />
                   )}
                   <span className="flex-1">
                     {check.id in CHECK_LABELS ? t(CHECK_LABELS[check.id as keyof typeof CHECK_LABELS]) : check.id}
@@ -134,7 +134,7 @@ export function AdminDiagnosticsCard({ onClose }: { onClose: () => void }) {
                 the failure people spend longest chasing, so it gets its own
                 block with the two filenames in it rather than a count. */}
             {conflicts.length > 0 && (
-              <div className="rounded-lg border border-amber-500/60 bg-amber-500/10 px-3 py-2">
+              <div className="rounded-lg border border-[color-mix(in_srgb,var(--warning)_40%,transparent)] bg-[var(--warning-soft)] px-3 py-2">
                 <div className="text-sm font-medium">{t("diag.conflictsTitle")}</div>
                 <p className="mt-0.5 text-xs text-[var(--muted)]">{t("diag.conflictsHint")}</p>
                 <ul className="mt-1.5 flex flex-col gap-0.5 font-mono text-xs">

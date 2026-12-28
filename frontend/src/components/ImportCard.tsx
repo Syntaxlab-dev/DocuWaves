@@ -269,7 +269,7 @@ export function ImportCard({
             </ul>
             {preview.warnings.length > 0 && (
               <details>
-                <summary className="cursor-pointer text-amber-700 dark:text-amber-400">
+                <summary className="cursor-pointer text-[var(--warning)]">
                   {t("import.warnings").replace("{n}", String(preview.warnings.length))}
                 </summary>
                 <ul className="ml-4 mt-1 list-disc text-xs">

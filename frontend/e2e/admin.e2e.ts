@@ -753,3 +753,28 @@ test("public pages and the admin pass an accessibility check, light and dark", a
   problems.push(...(await accessibilityProblems(page)));
   expect(problems).toEqual([]);
 });
+
+test("page properties and redirects are saved and take effect", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/admin/content/handbook/getting-started");
+  await page.getByText("Setting up the widget").first().click();
+  const properties = page.getByRole("button", { name: "Properties", exact: true });
+  await properties.click();
+  await page.getByLabel(/^Description for search engines/).fill("How to set up a widget.");
+  await page.getByLabel("Further addresses").fill("Widget Setup");
+  await page.getByRole("button", { name: "Save properties" }).click();
+  await expect(page.getByText("Properties saved.")).toBeVisible();
+  // Shown as stored: the name became an address.
+  await expect(page.getByLabel("Further addresses")).toHaveValue("widget-setup");
+
+  const alias = await page.request.get("/p/handbook/pages/widget-setup");
+  expect(alias.url()).not.toContain("widget-setup");
+  expect(await alias.text()).toContain('content="How to set up a widget."');
+
+  await page.goto("/admin/import");
+  await page.getByLabel("Redirects from old addresses").fill("/old/widget.html /p/handbook/pages/widget-setup");
+  await page.getByRole("button", { name: "Save redirects" }).click();
+  await expect(page.getByText("Redirects saved.")).toBeVisible();
+  await page.goto("/old/widget.html");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Setting up the widget");
+});

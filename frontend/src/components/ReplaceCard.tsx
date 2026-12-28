@@ -184,8 +184,8 @@ export function ReplaceCard({
                     {p.snippets.map((s, i) => (
                       <li key={i} className="break-words">
                         …{s.before}
-                        <del className="bg-red-500/15 text-[var(--ink)]">{s.match}</del>
-                        {replace && <ins className="bg-green-500/15 text-[var(--ink)] no-underline">{replace}</ins>}
+                        <del className="bg-[var(--danger-soft)] text-[var(--ink)]">{s.match}</del>
+                        {replace && <ins className="bg-[var(--success-soft)] text-[var(--ink)] no-underline">{replace}</ins>}
                         {s.after}…
                       </li>
                     ))}
