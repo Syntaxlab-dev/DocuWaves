@@ -211,11 +211,24 @@ In progress. More than 100 features and 50 improvements, in seven packages.
 | ✅ | More results on request, with category and date; recent searches | S |
 | ✅ | Typo correction knows the glossary; similar gaps are one line | S |
 
-### Packages 4 to 7
+### Package 4: comfortable reading
 
 | | Item | Effort |
 |---|---|---|
-| ⬜ | 4: reading comfort | L |
+| ✅ | Copy a page as Markdown or ask an assistant about it; QR code | S |
+| ✅ | Links to a marked passage | M |
+| ✅ | Focus mode, high contrast, wider spacing | S |
+| ✅ | Read aloud with the voices on the device | M |
+| ✅ | Readers' own values in the examples | M |
+| ✅ | Tick pages off, go on where you stopped, take bookmarks along | M |
+| ✅ | Sort and filter tables, wrap long code, browse images | M |
+| ✅ | Compare a page between two versions | M |
+| ✅ | Images keep their place; contents follow more exactly; printouts list addresses; offline copies say their date | S |
+
+### Packages 5 to 7
+
+| | Item | Effort |
+|---|---|---|
 | ⬜ | 5: quality checks for the content | L |
 | ⬜ | 6: working together | L |
 | ⬜ | 7: automation and operation | L |

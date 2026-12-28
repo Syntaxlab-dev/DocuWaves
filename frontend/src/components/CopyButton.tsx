@@ -60,7 +60,7 @@ export function CopyButton({ getText }: { getText: () => string }) {
  * still copies on such an origin, so it's the fallback rather than the
  * primary path.
  */
-async function writeToClipboard(text: string): Promise<boolean> {
+export async function writeToClipboard(text: string): Promise<boolean> {
   if (!text) return false;
   try {
     if (navigator.clipboard?.writeText) {

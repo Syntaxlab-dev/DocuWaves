@@ -54,6 +54,7 @@ import {
   SquareTerminal,
   BookA,
   ListTodo,
+  TextCursorInput,
   Sheet,
   type LucideIcon,
 } from "lucide-react";
@@ -100,6 +101,7 @@ const BLOCK_ICONS: Record<string, LucideIcon> = {
   files: FolderTree,
   definitions: BookA,
   checklist: ListTodo,
+  values: TextCursorInput,
   gallery: Images,
   compare: SquareSplitHorizontal,
   button: MousePointerClick,

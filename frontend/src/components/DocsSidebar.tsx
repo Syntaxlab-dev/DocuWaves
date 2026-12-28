@@ -2,13 +2,14 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { EntityIcon } from "@/components/EntityIcon";
 import { IconTile } from "@/components/IconTile";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ChevronRight, ListFilter, Menu, Search, X } from "lucide-react";
+import { Check, ChevronRight, ListFilter, Menu, Search, X } from "lucide-react";
 import type { NavCategory, ProjectNav } from "@/lib/api";
 import { FallbackBadge } from "@/components/FallbackBadge";
 import { categoryAncestors, visibleCategories } from "@/lib/nav";
 import { useI18n } from "@/lib/i18n";
 import { useContentLang } from "@/lib/lang";
 import { useDocPath } from "@/lib/version";
+import { useDone } from "@/lib/readProgress";
 import { cn } from "@/lib/utils";
 import { readStored, writeStored } from "@/lib/theme";
 
@@ -35,6 +36,7 @@ export function DocsSidebar({
   const { t } = useI18n();
   const docPath = useDocPath();
   const { path } = useContentLang();
+  const done = useDone();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -52,6 +54,9 @@ export function DocsSidebar({
   const [filter, setFilter] = useState("");
 
   const categories = visibleCategories(nav);
+  // Ticks are for whoever uses them: no counter before the first one.
+  const pagePaths = categories.flatMap((c) => c.pages.map((p) => docPath(nav.project.slug, `/pages/${p.slug}`)));
+  const doneCount = pagePaths.filter((p) => done.has(p)).length;
   const expandAll = categories.reduce((total, c) => total + c.pages.length, 0) <= EXPAND_ALL_UP_TO;
 
   // The section being read and every section it sits in start open, so the
@@ -184,6 +189,15 @@ export function DocsSidebar({
           {nav.project.name}
         </Link>
 
+        {doneCount > 0 && (
+          <div className="mt-2 px-2 text-xs text-[var(--muted)]">
+            {t("done.count").replace("{n}", String(doneCount)).replace("{total}", String(pagePaths.length))}
+            <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-[var(--surface-2)]" aria-hidden="true">
+              <div className="h-full rounded-full bg-[var(--success)]" style={{ width: `${(doneCount / pagePaths.length) * 100}%` }} />
+            </div>
+          </div>
+        )}
+
         {!expandAll && (
           <div className="relative mt-3">
             <ListFilter
@@ -270,6 +284,12 @@ export function DocsSidebar({
                             )}
                           >
                             {page.title}
+                            {done.has(docPath(nav.project.slug, `/pages/${page.slug}`)) && (
+                              <>
+                                <Check className="ml-1.5 inline h-3.5 w-3.5 align-[-2px] text-[var(--success)]" aria-hidden="true" />
+                                <span className="sr-only"> ({t("done.yes")})</span>
+                              </>
+                            )}
                             {/* Listed like any other page -- it is
                                 readable -- but marked, so the language it
                                 opens in isn't a surprise. */}

@@ -72,6 +72,7 @@ export function ShortcutsDialog({ open, onClose, isMac }: { open: boolean; onClo
     [["["], t("shortcuts.prev")],
     [["]"], t("shortcuts.next")],
     [["b"], t("shortcuts.bookmark")],
+    [["f"], t("shortcuts.focus")],
     [["t"], t("shortcuts.theme")],
     [["?"], t("shortcuts.help")],
     [["Esc"], t("shortcuts.close")],

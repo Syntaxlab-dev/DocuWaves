@@ -13,6 +13,9 @@
  *     <!-- definitions -->  a list as terms (bold text first) and explanations
  *     <!-- checklist -->    a task list the reader ticks off, remembered in
  *                           their browser
+ *     <!-- values -->       a list of example values (bold name, then the value as
+ *                           code) as fields; what a reader types replaces the
+ *                           value in the page's code, see lib/ownValues.ts
  *     <!-- gallery -->      images in a grid
  *     <!-- compare -->      two images under a slider
  *     <!-- button -->       links as buttons
@@ -32,7 +35,7 @@
  * Blocks around other blocks (folding text, columns) are in lib/blockGroups.ts.
  */
 
-const LISTS = ["steps", "cards", "timeline", "stats", "files", "definitions", "checklist"] as const;
+const LISTS = ["steps", "cards", "timeline", "stats", "files", "definitions", "checklist", "values"] as const;
 const PARAGRAPHS = ["compare", "button", "video"] as const;
 const MARKER = new RegExp(`^<!--\\s*(${[...LISTS, ...PARAGRAPHS, "gallery"].join("|")})\\s*-->$`, "i");
 const BADGE = /^badge:(?:(info|success|warning|danger|neutral):)?(.+)$/i;
@@ -89,6 +92,7 @@ function shown(kind: string, next: MdNode): MdNode | null {
   if ((LISTS as readonly string[]).includes(kind) || (kind === "gallery" && next.type === "list")) {
     if (next.type !== "list") return null;
     if (kind === "definitions") return definitions(next);
+    if (kind === "values") return values(next);
     addClass(next, kind);
     if (kind === "cards") {
       for (const item of next.children ?? []) {
@@ -145,6 +149,16 @@ function definitions(list: MdNode): MdNode {
       ]);
     }),
   );
+}
+
+/** The fields of a values list. Not in that shape: an ordinary list. */
+function values(list: MdNode): MdNode {
+  const fields = (list.children ?? []).flatMap((item) => {
+    const label = first(item, "strong");
+    const example = first(item, "inlineCode")?.value?.trim();
+    return label && example ? [{ label: text(label).replace(/:\s*$/, ""), example }] : [];
+  });
+  return fields.length ? element("div", { dataValues: JSON.stringify(fields) }, [list]) : list;
 }
 
 function inline(value: string): MdNode | null {

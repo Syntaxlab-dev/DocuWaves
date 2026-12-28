@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Search } from "lucide-react";
 import { api, type ChangelogEntry, type Project } from "@/lib/api";
@@ -12,6 +12,7 @@ import { PrivateBadge } from "@/components/PrivateBadge";
 import { useI18n } from "@/lib/i18n";
 import { useContentLang } from "@/lib/lang";
 import { topCategories, useProjectNav } from "@/lib/nav";
+import { BookmarkTransfer } from "@/components/BookmarkTransfer";
 import { CategoryTiles } from "@/components/CategoryTiles";
 import { siteText, useDocumentTitle, useSite } from "@/lib/site";
 
@@ -166,7 +167,7 @@ export function PublicHome() {
           visit, and nothing anybody else ever sees. */}
       {(bookmarks.length > 0 || history.length > 0) && (
         <div className="mt-12 grid gap-6 sm:grid-cols-2">
-          {bookmarks.length > 0 && <ReadList title={t("reader.bookmarks")} entries={bookmarks.slice(0, 5)} />}
+          {bookmarks.length > 0 && <ReadList title={t("reader.bookmarks")} entries={bookmarks} actions={<BookmarkTransfer />} />}
           {history.length > 0 && <ReadList title={t("reader.recent")} entries={history.slice(0, 5)} />}
         </div>
       )}
@@ -204,12 +205,19 @@ export function PublicHome() {
   );
 }
 
-function ReadList({ title, entries }: { title: string; entries: ReadEntry[] }) {
+/** The first few, and the rest on request: a list kept for later must not
+ *  hide what was put on it. */
+function ReadList({ title, entries, actions }: { title: string; entries: ReadEntry[]; actions?: ReactNode }) {
+  const { t } = useI18n();
+  const [all, setAll] = useState(false);
   return (
     <section>
-      <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
-      <ul className="mt-3 space-y-1">
-        {entries.map((entry) => (
+      <div className="flex min-h-9 items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+        {actions}
+      </div>
+      <ul className="mt-2 space-y-1">
+        {entries.slice(0, all ? undefined : 5).map((entry) => (
           <li key={entry.path}>
             <Link to={entry.path} className="group -mx-3 block rounded-lg px-3 py-2 hover:bg-[var(--surface-2)]">
               <span className="block truncate font-medium group-hover:text-[var(--accent)]">{entry.title}</span>
@@ -218,6 +226,11 @@ function ReadList({ title, entries }: { title: string; entries: ReadEntry[] }) {
           </li>
         ))}
       </ul>
+      {!all && entries.length > 5 && (
+        <button type="button" onClick={() => setAll(true)} className="mt-1 text-sm text-[var(--accent)] hover:underline">
+          {t("bookmarks.all").replace("{n}", String(entries.length))}
+        </button>
+      )}
     </section>
   );
 }

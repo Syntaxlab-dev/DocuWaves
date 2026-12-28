@@ -38,6 +38,12 @@ export function Tabs({ labels, children }: { labels: string[]; children: ReactNo
     // or the page jumps away from under the reader's pointer.
     const before = button?.getBoundingClientRect().top;
     if (focus) button?.focus({ preventScroll: true });
+    // A long row of tabs scrolls sideways: the chosen one comes into view.
+    const row = button?.parentElement;
+    if (button && row) {
+      const right = button.offsetLeft + button.offsetWidth + 16 - row.clientWidth;
+      row.scrollTo({ left: Math.min(button.offsetLeft - 16, Math.max(row.scrollLeft, right)) });
+    }
     chooseTab(labels[index]);
     requestAnimationFrame(() => {
       if (button && before !== undefined) window.scrollBy(0, button.getBoundingClientRect().top - before);
@@ -86,6 +92,9 @@ export function Tabs({ labels, children }: { labels: string[]; children: ReactNo
           id={`${baseId}-panel-${index}`}
           aria-labelledby={`${baseId}-tab-${index}`}
           hidden={index !== active}
+          // Reached with Tab from its button even when there is nothing to
+          // click in it.
+          tabIndex={0}
           className="tabs-panel"
         >
           <p className="tabs-print-label" aria-hidden="true">{labels[index]}</p>

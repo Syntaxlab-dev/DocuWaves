@@ -9,6 +9,9 @@ or print a **whole manual** at once. There is no export service, because the
 browser's own print dialog already does both and produces a file that opens
 everywhere.
 
+On a single page, links get a number and their addresses stand at the end of
+the printout, so nothing is lost on paper.
+
 ## A whole manual as PDF
 
 **PDF / print** on a project page — or **Chapter as PDF** on a category

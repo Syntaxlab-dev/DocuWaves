@@ -96,3 +96,8 @@ well, and the image syntax renders them as a player. The same 10 MB limit
 applies and is deliberately not raised — see [Formulas, video and
 audio](/p/docuwaves/pages/formulas-video-and-audio) for why, and for the one
 thing media files cannot be: a tile cover, which has to be a picture.
+
+## The text does not jump
+
+DocuWaves reads the size of your PNG, JPEG, GIF, WebP and SVG images and
+keeps their place free while they load. There is nothing to write for it.

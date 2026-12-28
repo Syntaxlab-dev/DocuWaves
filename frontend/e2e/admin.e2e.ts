@@ -961,3 +961,113 @@ test("the search is taught in the admin and used by readers", async ({ page }) =
   }
   expect(problems).toEqual([]);
 });
+
+test("a long page is comfortable to read: own values, tables, passages, ticks, versions", async ({ page }) => {
+  await signIn(page);
+  const errors = watchErrors(page);
+  const headers = { Origin: new URL(page.url()).origin };
+  const send = async (method: "post" | "put", url: string, data: object = {}) => {
+    const answer = await page.request[method](url, { headers, data });
+    expect(answer.ok(), await answer.text()).toBe(true);
+    return answer.json();
+  };
+  const filler = (name: string) => [`## ${name}`, ...Array.from({ length: 14 }, (_, i) => `Paragraph ${i + 1} about ${name.toLowerCase()}, long enough to fill a line or two of the page on any screen.`)];
+  const text = (port: string) =>
+    [
+      "Read this carefully before the first start.",
+      "<!-- values -->", "- **Your domain**: `docs.example.com`",
+      "```bash\ncurl https://docs.example.com/health --header 'Accept: application/json' --header 'X-Request-Source: documentation-example' --retry 5\n```",
+      `The service listens on port ${port}.`,
+      ["| Name | Size |", "|---|---|", ...["10 MB", "9 MB", "120 MB", "33 MB", "1 MB", "2 MB", "3 MB", "4 MB", "5 MB", "6 MB"].map((size, i) => `| Part ${i + 1} | ${size} |`)].join("\n"),
+      ...filler("Preparing"), ...filler("Installing"), ...filler("Checking"),
+      "See [the project](https://example.com/project).",
+    ].join("\n\n");
+  const project = await send("post", "/api/admin/projects", { name: "Reading" });
+  const category = await send("post", `/api/admin/projects/${project.id}/categories`, { name: "Guide" });
+  const made = await send("post", "/api/admin/pages", { category_id: category.id, title: "Long page", markdown_content: text("8000") });
+  await send("post", `/api/admin/pages/${made.id}/publish?published=true`);
+  const address = "/p/reading/pages/long-page";
+  await page.goto(address);
+
+  // An own value in the examples, still there after a reload.
+  const code = page.locator(".code-block pre").first();
+  await page.getByLabel("Your domain").pressSequentially("wiki.test");
+  await expect(code).toContainText("https://wiki.test/health");
+  await page.reload();
+  await expect(code).toContainText("https://wiki.test/health");
+
+  // Long lines wrap on request.
+  await code.hover();
+  await page.getByRole("button", { name: "Wrap long lines of code" }).click();
+  expect(await code.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+
+  // Sizes sort as numbers, and a filter narrows them down.
+  const firstCell = page.locator(".markdown-body tbody tr").first();
+  await page.getByRole("button", { name: "Size" }).click();
+  await expect(firstCell).toContainText("1 MB");
+  await page.getByRole("button", { name: "Size" }).click();
+  await expect(firstCell).toContainText("120 MB");
+  await page.getByLabel("Filter the table").fill("33");
+  await expect(page.locator(".markdown-body tbody tr")).toHaveCount(1);
+
+  // Only the text, and back.
+  await page.getByRole("heading", { name: "Long page" }).click();
+  await page.keyboard.press("f");
+  await expect(page.locator(".site-header")).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".site-header")).toBeVisible();
+
+  // A link to a passage marks and shows it.
+  await page.goto(`${address}#text=Paragraph%207%20about%20installing`);
+  await expect(page.getByText("Paragraph 7 about installing")).toBeInViewport();
+  expect(await page.evaluate(() => [...(CSS.highlights.get("passage") ?? [])].map(String))).toEqual(["Paragraph 7 about installing"]);
+
+  // Going on where the reading stopped, on the next visit.
+  await page.goto(address);
+  await page.locator("#installing").scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.getElementById("installing")!.scrollIntoView());
+  await page.waitForTimeout(700);
+  await page.goto("/");
+  await page.goto(address);
+  await page.getByRole("button", { name: "Go on at “Installing”" }).click();
+  await expect(page.locator("#installing")).toBeInViewport();
+
+  await page.getByRole("button", { name: "Tick off as read" }).click();
+  await expect(page.getByText("1 of 1 read")).toBeVisible();
+
+  // The menu: a code for the phone.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.getByRole("button", { name: "More for this page" }).click();
+  await page.getByRole("button", { name: "Go on reading on your phone" }).click();
+  await expect(page.getByRole("dialog").getByRole("img", { name: /long-page$/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // What changed since a frozen version.
+  await send("post", "/api/admin/projects/reading/versions", { id: "v1.0", label: "1.0" });
+  const { projects } = await (await page.request.get("/api/admin/projects")).json();
+  const id = projects.find((p: { slug: string }) => p.slug === "reading").id;
+  const { categories } = await (await page.request.get(`/api/admin/projects/${id}/categories`)).json();
+  const { pages } = await (await page.request.get(`/api/admin/categories/${categories[0].id}/pages`)).json();
+  await send("put", `/api/admin/pages/${pages[0].id}`, { title: "Long page", markdown_content: text("9000"), category_id: categories[0].id });
+  await page.goto(address);
+  await page.getByRole("button", { name: "More for this page" }).click();
+  await page.getByRole("link", { name: "Compare with another version" }).click();
+  await expect(page.locator(".version-change del")).toHaveText("8000");
+  await expect(page.locator(".version-change ins")).toHaveText("9000");
+  expect(errors).toEqual([]);
+
+  const problems: string[] = [];
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    await page.evaluate(() => localStorage.setItem("docuwaves-reader", "{}"));
+    for (const path of [address, `${address}?compare=v1.0`]) {
+      await page.goto(path);
+      await page.waitForLoadState("networkidle");
+      problems.push(...(await accessibilityProblems(page)));
+    }
+  }
+  await page.getByRole("button", { name: "Text display" }).click();
+  await page.getByText("High contrast").click();
+  problems.push(...(await accessibilityProblems(page)));
+  expect(problems).toEqual([]);
+});

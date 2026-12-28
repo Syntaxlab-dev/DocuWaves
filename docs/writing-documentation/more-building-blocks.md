@@ -181,6 +181,33 @@ cleared.
 - [ ] Install the update
 - [ ] Sign in once
 
+## Values of your readers
+
+A list of example values: each entry is a name in bold and the value as
+code. Readers get a field for each, and what they type replaces that value
+in all code on the page, so commands can be copied as they are.
+
+```markdown
+<!-- values -->
+
+- **Your domain**: `docs.example.com`
+- **Port**: `8000`
+```
+
+<!-- values -->
+
+- **Your domain**: `docs.example.com`
+- **Port**: `8000`
+
+```bash
+curl -I https://docs.example.com:8000/api/health
+```
+
+Only whole values are replaced: `8000` leaves `18000` alone. The value stays
+in the reader's browser, and every page with the same example value and such
+a list uses it too. For values that are the same for everybody, use
+[variables](/p/docuwaves/pages/snippets-and-variables).
+
 ## Gallery
 
 Images in a row of their own, shown as a grid. A click enlarges one.

@@ -20,6 +20,8 @@ This is a description of the behaviour, not a conformance claim — see
   rather than being an unlabelled moon.
 - **The contents list marks where you are** with `aria-current`, not only
   with a colour, so the position is announced and not merely seen.
+- **Tabs, wide code and enlarged images work with the arrow keys**, and
+  whatever scrolls sideways can be reached with Tab.
 - **Headings are a real outline.** Page titles are `h1`, `##` and `###`
   become `h2`/`h3`, and nothing is a heading because it looked big.
 
@@ -36,6 +38,9 @@ colour is a link colour rather than the only thing distinguishing one state
 from another. If you set your own [accent
 colour](/p/docuwaves/pages/branding-this-instance), that is the one thing
 here you can make worse — check it against the background in both themes.
+
+Readers can switch on [high contrast, wider spacing and a voice that reads
+the page](/p/docuwaves/pages/reading-comfortably) for themselves.
 
 ## Images and media
 

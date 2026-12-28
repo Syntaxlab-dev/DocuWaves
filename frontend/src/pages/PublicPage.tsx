@@ -1,10 +1,17 @@
-import { useEffect, useMemo, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Languages } from "lucide-react";
 import { ApiError, api, type Category, type Page, type Project, type ProjectNav, type VersionInfo } from "@/lib/api";
 import { Breadcrumb } from "@/components/Breadcrumb";
 import { MarkdownView } from "@/components/MarkdownView";
 import { PageFeedback } from "@/components/PageFeedback";
+import { ContinueReading, DoneButton } from "@/components/ReadProgress";
+import { FocusMode } from "@/components/FocusMode";
+import { PageMenu, comparableVersions } from "@/components/PageMenu";
+import { PassageLink } from "@/components/PassageLink";
+import { PrintLinks } from "@/components/PrintLinks";
+import { ReadAloud } from "@/components/ReadAloud";
+import { VersionChanges } from "@/components/VersionChanges";
 import { PrintSource } from "@/components/PrintSource";
 import { DocsShell } from "@/components/DocsShell";
 import { NotFound } from "@/components/NotFound";
@@ -54,9 +61,14 @@ export function PublicPage() {
     project: Project;
     category: Category;
     page: Page & { fallback: boolean };
+    image_sizes: Record<string, [number, number]>;
     versions: VersionInfo | null;
     last_updated: string;
   } | null>(null);
+  const [search] = useSearchParams();
+  // By address, so the voice stops when the reader goes to another page.
+  const [listeningTo, setListeningTo] = useState("");
+  const stopListening = useCallback(() => setListeningTo(""), []);
   const [pageStatus, setPageStatus] = useState<NavStatus>("loading");
 
   useEffect(() => {
@@ -134,7 +146,9 @@ export function PublicPage() {
     return <p className="mx-auto max-w-5xl px-4 py-8 text-[var(--muted)]">{t("common.error")}</p>;
   if (!data || !nav) return <DocsShell nav={nav} activePageSlug={pageSlug} activeCategorySlug={sectionOf(nav, pageSlug)} loading />;
 
-  const showToc = headings.length >= MIN_TOC_HEADINGS;
+  const compared = search.get("compare") ?? "";
+  const comparing = data.versions !== null && comparableVersions(data.versions).includes(compared);
+  const showToc = !comparing && headings.length >= MIN_TOC_HEADINGS;
 
   const readingMinutes = readingTime(data.page.markdown_content);
 
@@ -147,6 +161,10 @@ export function PublicPage() {
     >
       <ReadingProgress />
       <BackToTop />
+      <FocusMode />
+      <PassageLink ready={data} />
+      {!comparing && <ContinueReading key={pathname} path={pathname} />}
+      {listeningTo === pathname && !comparing && <ReadAloud lang={data.page.language || lang || uiLang} onClose={stopListening} />}
       <div className="flex min-h-8 items-center justify-between gap-3">
         <Breadcrumb
           items={[
@@ -157,6 +175,13 @@ export function PublicPage() {
         <div className="flex shrink-0 items-center">
           {readEntry && <BookmarkButton entry={readEntry} />}
           <ReaderSettings />
+          <PageMenu
+            title={data.page.title}
+            markdown={data.page.markdown_content}
+            isPrivate={Boolean(data.project.private)}
+            versions={data.versions}
+            onListen={() => setListeningTo(pathname)}
+          />
         </div>
       </div>
       <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-[2.5rem] sm:leading-[1.15]">{data.page.title}</h1>
@@ -213,15 +238,31 @@ export function PublicPage() {
           statement in the markup, for the readers who need it said there --
           a screen reader switches voice on it, and a browser stops offering
           to translate a page that is already in the reader's language. */}
-      <MarkdownView
-        content={data.page.markdown_content}
-        title={data.page.title}
-        projectSlug={data.project.slug}
-        categorySlug={data.category.slug}
-        versionDir={data.page.version}
-        lang={data.page.fallback ? data.page.language || undefined : undefined}
-        glossary={glossary}
-      />
+      {comparing && data.versions ? (
+        <VersionChanges
+          page={data.page}
+          projectSlug={data.project.slug}
+          categorySlug={data.category.slug}
+          versions={data.versions}
+          other={compared}
+          lang={data.page.language || lang}
+        />
+      ) : (
+        <MarkdownView
+          content={data.page.markdown_content}
+          title={data.page.title}
+          projectSlug={data.project.slug}
+          categorySlug={data.category.slug}
+          versionDir={data.page.version}
+          lang={data.page.fallback ? data.page.language || undefined : undefined}
+          glossary={glossary}
+          imageSizes={data.image_sizes}
+        />
+      )}
+      <PrintLinks />
+      <div className="reader-chrome mt-10">
+        <DoneButton path={pathname} />
+      </div>
       <PageFeedback
         project={data.project.slug}
         page={data.page.slug}
@@ -231,7 +272,7 @@ export function PublicPage() {
       {/* Told when this page changes. Only on the version a reader lands on,
           and never for a private project: feed readers never sign in. */}
       {!version && !data.project.private && (
-        <div className="mt-2">
+        <div className="reader-chrome mt-2">
           <FeedLink
             path={`/p/${encodeURIComponent(data.project.slug)}/pages/${encodeURIComponent(data.page.slug)}`}
           />

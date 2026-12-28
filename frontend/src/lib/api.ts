@@ -1071,11 +1071,32 @@ export interface SnippetFile {
   content: string;
 }
 
+/** When the page shown offline was fetched, for the notice that says so
+ *  (lib/offline.ts). Read here because only the response knows: a copy from
+ *  the service worker still carries the date the server sent it with. */
+let copyDate = "";
+const copyListeners = new Set<() => void>();
+function noteCopyDate(res: Response): void {
+  if (navigator.onLine !== false || !res.ok) return;
+  const date = res.headers.get("Date") ?? "";
+  if (!/\/pages\//.test(res.url) || date === copyDate) return;
+  copyDate = date;
+  copyListeners.forEach((listener) => listener());
+}
+export const offlineCopy = {
+  subscribe(listener: () => void): () => void {
+    copyListeners.add(listener);
+    return () => copyListeners.delete(listener);
+  },
+  date: () => copyDate,
+};
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
     headers: { "Content-Type": "application/json", ...init?.headers },
   });
+  noteCopyDate(res);
   if (!res.ok) {
     // HTTP/2 has no status text: without a JSON body (a proxy's error
     // page, a gateway timeout) the status code is all there is to show.
@@ -1659,6 +1680,8 @@ export const api = {
       project: Project;
       category: Category;
       page: Page & { fallback: boolean };
+      /** Pixels of the images in the page, by the path as written there. */
+      image_sizes: Record<string, [number, number]>;
       versions: VersionInfo | null;
       /** YYYY-MM-DD: when this page's FILE last changed in the content repo,
        *  or "" when that isn't knowable (no content repo, nothing committed

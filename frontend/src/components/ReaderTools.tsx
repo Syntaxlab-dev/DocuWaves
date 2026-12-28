@@ -2,7 +2,7 @@
 // top, a "back to top" button once the reader is well down, and a text
 // settings menu (size, line width). All three stay out of print (index.css).
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Bookmark, Type } from "lucide-react";
+import { ArrowUp, Bookmark, Check, Type } from "lucide-react";
 import { toggleBookmark, useReaderHistory, type ReadEntry } from "@/lib/readerHistory";
 import { useI18n } from "@/lib/i18n";
 import { setReaderPrefs, useReaderPrefs, type ReaderFont, type ReaderSize, type ReaderWidth } from "@/lib/readerPrefs";
@@ -120,7 +120,7 @@ export function ReaderSettings() {
         <div
           role="group"
           aria-label={t("reader.settings")}
-          className="absolute right-0 z-30 mt-1 w-56 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3 shadow-lg"
+          className="absolute right-0 z-30 mt-1 w-64 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3 shadow-lg"
         >
           <p className="text-xs font-medium">{t("reader.size")}</p>
           <div className="mt-1 flex gap-1 rounded-lg border border-[var(--border)] p-0.5">
@@ -144,6 +144,22 @@ export function ReaderSettings() {
               <button key={value} type="button" aria-pressed={prefs.font === value} className={segment(prefs.font === value)} onClick={() => setReaderPrefs({ font: value })}>
                 {label}
               </button>
+            ))}
+          </div>
+          <div className="mt-3 border-t border-[var(--border)] pt-2">
+            {([["airy", t("reader.airy")], ["contrast", t("reader.contrast")], ["wrap", t("reader.wrap")]] as const).map(([key, label]) => (
+              <label key={key} className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 text-sm hover:bg-[var(--surface-2)]">
+                <input
+                  type="checkbox"
+                  className="peer sr-only"
+                  checked={prefs[key]}
+                  onChange={(e) => setReaderPrefs({ [key]: e.target.checked })}
+                />
+                <span className="grid h-4 w-4 shrink-0 place-items-center rounded border border-[var(--muted)] text-transparent peer-checked:border-[var(--accent)] peer-checked:bg-[var(--accent)] peer-checked:text-[var(--accent-ink)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--accent)]">
+                  <Check className="h-3 w-3" aria-hidden="true" />
+                </span>
+                {label}
+              </label>
             ))}
           </div>
         </div>

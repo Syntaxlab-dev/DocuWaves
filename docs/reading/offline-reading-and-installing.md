@@ -12,7 +12,7 @@ the site like an app. Nothing needs to be switched on for this.
 
 Every page a reader opens is kept in their browser. When the connection
 drops, those pages stay readable and a banner at the top says that the
-reader is offline.
+reader is offline and from when the copy on screen is.
 
 To keep a whole project, open the project's start page and click
 **Save for offline reading**. DocuWaves loads every page of the project in

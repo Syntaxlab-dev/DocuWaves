@@ -25,6 +25,10 @@ from app.services.anchors import heading_ids
 _LINK_RE = re.compile(r"!?\[[^\]]*\]\(\s*<?([^)\s>]+)>?[^)]*\)")
 _FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 
+# A link to a marked passage (frontend lib/textAnchor.ts). When the words are
+# gone it still opens the page, so it is never a broken link.
+PASSAGE = "text="
+
 _SKIPPED_SCHEMES = ("http://", "https://", "mailto:", "tel:", "data:", "ftp://", "//")
 
 
@@ -87,7 +91,7 @@ def _check_internal(target: str, project_slug: str, own_ids: set[str]) -> str:
         if "#" in rest[1]:
             fragment = rest[1].split("#", 1)[1]
             body = snippets.resolve(page["markdown_content"], project["slug"], page["version"], page["language"])
-            if fragment and fragment not in heading_ids(body):
+            if fragment and not fragment.startswith(PASSAGE) and fragment not in heading_ids(body):
                 return f"no section '#{fragment}' on '{page_slug}'"
         return ""
 
@@ -135,7 +139,8 @@ def _reason(target: str, project: dict, category: dict, page: dict, version: str
 
     if target.startswith("#"):
         fragment = target[1:]
-        return "" if not fragment or fragment in own_ids else f"no section '{target}' on this page"
+        ok = not fragment or fragment.startswith(PASSAGE) or fragment in own_ids
+        return "" if ok else f"no section '{target}' on this page"
 
     if target.startswith("/p/"):
         return _check_internal(target, project["slug"], own_ids)

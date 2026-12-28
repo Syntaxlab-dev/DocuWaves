@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Heading } from "@/lib/headings";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -20,10 +20,14 @@ import { cn } from "@/lib/utils";
  * order wins when several are -- which is what makes a run of short
  * subsections behave, rather than flickering between them.
  *
- * When nothing is in the band at all -- the middle of a long section, or the
- * foot of the page -- the previous answer is kept. Clearing it there would
- * blank the marker for most of the time spent reading, which is the opposite
- * of what it is for.
+ * When nothing is in the band -- the middle of a long section -- the reader
+ * is in the section whose heading went past last. That is measured, but only
+ * at the moment a heading crosses the line: scrolling back up into a long
+ * section would otherwise keep naming the one below it.
+ *
+ * The last sections of a page can be too short to ever reach the band. At the
+ * very end the last heading on screen counts, and one that was just jumped
+ * to counts until the reader scrolls on.
  */
 function useActiveHeading(headings: Heading[]): string {
   const [active, setActive] = useState("");
@@ -46,12 +50,52 @@ function useActiveHeading(headings: Heading[]): string {
           else visible.delete(entry.target.id);
         }
         const first = headings.find((heading) => visible.has(heading.id));
-        if (first) setActive(first.id);
+        const passed = elements.filter((element) => element.getBoundingClientRect().top < 0).at(-1);
+        settle(first?.id ?? passed?.id ?? "");
       },
       { rootMargin: "0px 0px -70% 0px", threshold: 0 },
     );
     for (const element of elements) observer.observe(element);
-    return () => observer.disconnect();
+
+    let jumped = "";
+    let regular = "";
+    function settle(id: string) {
+      regular = id;
+      if (!jumped) setActive(id);
+    }
+    const onJump = () => {
+      const id = decodeURIComponent(window.location.hash.slice(1));
+      if (headings.some((heading) => heading.id === id)) setActive((jumped = id));
+    };
+    // Reading a number the browser already has: nothing is laid out for it.
+    let atEnd = false;
+    const onScroll = () => {
+      const { scrollHeight } = document.documentElement;
+      const end = window.scrollY > 0 && window.innerHeight + window.scrollY >= scrollHeight - 4;
+      if (end === atEnd || jumped) return;
+      atEnd = end;
+      const last = elements.filter((element) => element.getBoundingClientRect().top < window.innerHeight * 0.9).at(-1);
+      setActive(end && last ? last.id : regular);
+    };
+    const onMove = () => {
+      if (!jumped) return;
+      jumped = "";
+      setActive(regular);
+    };
+    window.addEventListener("hashchange", onJump);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    // Scrolling by hand, as opposed to the scrolling a jump itself causes.
+    window.addEventListener("wheel", onMove, { passive: true });
+    window.addEventListener("touchmove", onMove, { passive: true });
+    window.addEventListener("keydown", onMove);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("hashchange", onJump);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("wheel", onMove);
+      window.removeEventListener("touchmove", onMove);
+      window.removeEventListener("keydown", onMove);
+    };
     // The headings array is memoized by the page that builds it, so this
     // re-runs when the page's content changes and not on every render.
   }, [headings]);
@@ -84,6 +128,16 @@ export function TableOfContents({
 }) {
   const { t } = useI18n();
   const active = useActiveHeading(headings);
+  // Contents longer than the window scroll on their own: keep the current
+  // entry in view, moving only the column and never the page.
+  const column = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = column.current;
+    const entry = box?.querySelector<HTMLElement>('[aria-current="location"]');
+    if (!box || !entry || box.scrollHeight <= box.clientHeight) return;
+    const top = entry.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    if (top < 40 || top > box.clientHeight - 60) box.scrollTop += top - box.clientHeight / 2;
+  }, [active]);
 
   if (variant === "inline" || variant === "standalone") {
     // toc-inline so the print stylesheet can drop this one <details> without
@@ -104,7 +158,7 @@ export function TableOfContents({
 
   return (
     <aside className="hidden xl:block xl:w-56 xl:shrink-0">
-      <div className="sticky top-26 max-h-[calc(100vh-8rem)] overflow-y-auto">
+      <div ref={column} className="sticky top-26 max-h-[calc(100vh-8rem)] overflow-y-auto">
         <div className="text-sm font-semibold">{t("page.onThisPage")}</div>
         <List headings={headings} active={active} className="mt-3 border-l border-[var(--border)]" />
       </div>
