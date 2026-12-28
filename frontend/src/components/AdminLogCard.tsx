@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { api, type AdminLogEntry } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -11,7 +12,7 @@ const PAGE = 100;
  * and exports (backend services/admin_log.py). Changes to the
  * documentation itself are commits and live in Activity instead.
  */
-export function AdminLogCard({ onClose }: { onClose: () => void }) {
+export function AdminLogCard() {
   const { t, lang } = useI18n();
   const [entries, setEntries] = useState<AdminLogEntry[] | null>(null);
   const [more, setMore] = useState(false);
@@ -43,15 +44,10 @@ export function AdminLogCard({ onClose }: { onClose: () => void }) {
   };
 
   return (
+    <>
+      <PageHeader title={t("adminLog.title")} description={t("adminLog.intro")} />
     <Card className="mb-4">
-      <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle>{t("adminLog.title")}</CardTitle>
-        <Button variant="ghost" size="sm" onClick={onClose}>
-          {t("common.back")}
-        </Button>
-      </CardHeader>
-      <CardContent>
-        <p className="mb-3 text-sm text-[var(--muted)]">{t("adminLog.intro")}</p>
+      <CardContent className="pt-5">
         {entries === null && <p className="text-sm text-[var(--muted)]">{t("common.loading")}</p>}
         {entries?.length === 0 && <p className="text-sm text-[var(--muted)]">{t("adminLog.none")}</p>}
         {entries && entries.length > 0 && (
@@ -78,5 +74,6 @@ export function AdminLogCard({ onClose }: { onClose: () => void }) {
         )}
       </CardContent>
     </Card>
+    </>
   );
 }

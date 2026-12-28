@@ -92,8 +92,8 @@ export function SearchResults() {
 
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8">
-      <h1 className="text-2xl font-semibold">{t("search.title")}</h1>
+    <div className="mx-auto max-w-4xl px-4 py-10 pb-20">
+      <h1 className="text-3xl font-bold tracking-tight">{t("search.title")}</h1>
       <p className="mt-1 text-[var(--muted)]">
         {t("search.resultsFor")} "{corrected ?? q}"
       </p>
@@ -168,17 +168,17 @@ export function SearchResults() {
       {results === null && <p className="mt-8 text-[var(--muted)]">{t("common.loading")}</p>}
       {results !== null && results.length === 0 && <p className="mt-8 text-[var(--muted)]">{t("search.empty")}</p>}
 
-      <div className="mt-6 flex flex-col gap-3">
+      <div className="mt-8 flex flex-col gap-3">
         {results?.map((r) => (
           <Link
             key={r.page_id}
             to={resultPath(r)}
-            className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 hover:bg-[var(--surface-2)]"
+            className="lift rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5"
           >
-            <div className="text-xs text-[var(--muted)]">
-              {r.project_name} / {r.category_name}
+            <div className="text-sm text-[var(--muted)]">
+              {r.project_name} › {r.category_name}
             </div>
-            <div className="flex items-center font-medium">
+            <div className="mt-0.5 flex items-center text-lg font-semibold">
               {r.title}
               {r.fallback && <FallbackBadge language={r.language} />}
               {/* Found by what it is about rather than by the reader's

@@ -11,13 +11,11 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   CheckCircle2,
-  ClipboardCheck,
   GitPullRequestArrow,
   MessageSquarePlus,
   MessageSquareWarning,
   RotateCcw,
   Trash2,
-  X,
 } from "lucide-react";
 import {
   api,
@@ -33,7 +31,8 @@ import { useI18n } from "@/lib/i18n";
 import { formatIsoDate } from "@/lib/dates";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import { DiffView } from "@/components/DiffView";
 import { askConfirm } from "@/components/ConfirmDialog";
 
@@ -537,11 +536,9 @@ export function ReviewMark({ variants }: { variants: Page[] }) {
  *  the admin to the page's editor, where the diff and the buttons are. */
 export function ReviewQueueCard({
   onOpen,
-  onClose,
   refreshKey,
 }: {
   onOpen: (entry: ReviewQueueEntry) => void;
-  onClose: () => void;
   refreshKey: number;
 }) {
   const { t, lang } = useI18n();
@@ -556,17 +553,10 @@ export function ReviewQueueCard({
   }, [refreshKey]);
 
   return (
+    <>
+    <PageHeader title={t("review.queueTitle")} />
     <Card className="mb-4">
-      <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle className="flex items-center gap-2 text-base">
-          <ClipboardCheck className="h-4 w-4" />
-          {t("review.queueTitle")}
-        </CardTitle>
-        <Button variant="ghost" size="icon" onClick={onClose} aria-label={t("admin.cancel")}>
-          <X className="h-4 w-4" />
-        </Button>
-      </CardHeader>
-      <CardContent>
+      <CardContent className="pt-5">
         {entries === null && <p className="text-sm text-[var(--muted)]">…</p>}
         {entries !== null && entries.length === 0 && (
           <p className="text-sm text-[var(--muted)]">{t("review.queueEmpty")}</p>
@@ -603,5 +593,6 @@ export function ReviewQueueCard({
         )}
       </CardContent>
     </Card>
+    </>
   );
 }

@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { EntityIcon } from "@/components/EntityIcon";
+import { IconTile } from "@/components/IconTile";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ChevronDown, ChevronRight, ListFilter, Menu, Search, X } from "lucide-react";
+import { ChevronRight, ListFilter, Menu, Search, X } from "lucide-react";
 import type { NavCategory, ProjectNav } from "@/lib/api";
 import { FallbackBadge } from "@/components/FallbackBadge";
 import { categoryAncestors, visibleCategories } from "@/lib/nav";
@@ -97,13 +98,25 @@ export function DocsSidebar({
     };
   }, [mobileOpen]);
 
+  // A long tree scrolls on its own, and the page being read can be far down
+  // it: bring its entry into view when the reader arrives from elsewhere.
+  // Only the rail is moved, never the window.
+  const rail = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const box = rail.current;
+    const entry = box?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!box || !entry || !box.clientHeight) return;
+    const top = entry.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    if (top < 0 || top > box.clientHeight - 48) box.scrollTop += top - box.clientHeight / 3;
+  }, [activePageSlug, activeCategorySlug]);
+
   function onSearch(e: FormEvent) {
     e.preventDefault();
     if (q.trim()) navigate(path(`/search?q=${encodeURIComponent(q.trim())}`));
   }
 
   return (
-    <div className="lg:w-60 lg:shrink-0">
+    <div className="h-full max-lg:px-4 max-lg:pt-4">
       <button
         type="button"
         onClick={() => setMobileOpen((open) => !open)}
@@ -121,13 +134,14 @@ export function DocsSidebar({
 
       <nav
         id="docs-sidebar"
+        ref={rail}
         aria-label={t("nav.contents")}
         className={cn(
           // Sticky only from lg up: on a phone it sits in the normal flow
           // above the page, where a sticky element would cover the text the
           // reader just navigated to.
           // Below lg it is a drawer from the left, over the page.
-          "lg:sticky lg:top-6 lg:max-h-[calc(100vh-5rem)] lg:overflow-y-auto",
+          "lg:sticky lg:top-16 lg:max-h-[calc(100vh-4rem)] lg:overflow-y-auto lg:px-4 lg:py-6",
           "max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-50 max-lg:w-80 max-lg:max-w-[85vw] max-lg:overflow-y-auto",
           "max-lg:border-r max-lg:border-[var(--border)] max-lg:bg-[var(--bg)] max-lg:p-4 max-lg:shadow-2xl",
           "docs-drawer",
@@ -162,11 +176,11 @@ export function DocsSidebar({
         <Link
           to={docPath(nav.project.slug, "")}
           className={cn(
-            "flex items-center gap-2 text-sm font-semibold",
+            "flex items-center gap-2.5 rounded-lg px-2 py-1.5 font-semibold hover:text-[var(--accent)]",
             activeCategorySlug || activePageSlug ? "text-[var(--ink)]" : "text-[var(--accent)]",
           )}
         >
-          <EntityIcon icon={nav.project.icon} />
+          <IconTile icon={nav.project.icon} name={nav.project.name} color={nav.project.color} size="sm" />
           {nav.project.name}
         </Link>
 
@@ -183,7 +197,7 @@ export function DocsSidebar({
               onKeyDown={(e) => e.key === "Escape" && filter && (e.stopPropagation(), setFilter(""))}
               placeholder={t("reader.filter")}
               aria-label={t("reader.filter")}
-              className="h-8 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] pl-8 pr-2 text-sm outline-none focus:border-[var(--accent)]"
+              className="h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] pl-8 pr-2 text-sm outline-none focus:border-[var(--accent)]"
             />
           </div>
         )}
@@ -191,7 +205,7 @@ export function DocsSidebar({
           <p className="mt-4 text-sm text-[var(--muted)]">{t("reader.filterEmpty")}</p>
         )}
 
-        <div className="mt-4 flex flex-col gap-4">
+        <div className="mt-4 flex flex-col gap-0.5">
           {categories.map((category) => {
             if (matches && !matches.sections.has(category.slug)) return null;
             const shown = matches ? category.pages.filter((page) => matches.pages.has(page.id)) : category.pages;
@@ -202,30 +216,20 @@ export function DocsSidebar({
             const open = isOpen(category.slug);
             const depth = ancestors.length;
             return (
-              <div key={category.id} style={depth ? { marginLeft: `${depth * 0.75}rem`, marginTop: "-0.5rem" } : undefined}>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => toggle(category.slug, open)}
-                    aria-expanded={open}
-                    aria-label={category.name}
-                    className="rounded p-0.5 text-[var(--muted)] hover:bg-[var(--surface-2)]"
-                  >
-                    {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                  </button>
+              <div key={category.id} style={depth ? { marginLeft: `${depth * 0.875}rem` } : undefined}>
+                <div className="group flex items-center rounded-lg hover:bg-[var(--surface-2)]">
                   <Link
                     to={docPath(nav.project.slug, `/c/${category.slug}`)}
+                    aria-current={category.slug === activeCategorySlug && !activePageSlug ? "page" : undefined}
                     className={cn(
-                      "flex min-w-0 items-center gap-1.5 text-sm hover:text-[var(--accent)]",
+                      "flex min-w-0 flex-1 items-center gap-2 py-1.5 pl-2 text-sm",
                       // The top level reads as a section by weight and its
                       // icon, not by shouting in capitals; a subsection is
                       // an entry inside it.
                       depth ? "font-medium" : "font-semibold",
-                      category.slug === activeCategorySlug
-                        ? "text-[var(--ink)]"
-                        : depth
-                          ? "text-[var(--muted)]"
-                          : "text-[var(--ink)] opacity-80",
+                      category.slug === activeCategorySlug && !activePageSlug
+                        ? "text-[var(--accent)]"
+                        : "text-[var(--ink)]",
                     )}
                   >
                     {!depth && category.icon && (
@@ -235,10 +239,19 @@ export function DocsSidebar({
                     )}
                     <span className="truncate">{category.name}</span>
                   </Link>
+                  <button
+                    type="button"
+                    onClick={() => toggle(category.slug, open)}
+                    aria-expanded={open}
+                    aria-label={category.name}
+                    className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[var(--muted)] hover:text-[var(--ink)]"
+                  >
+                    <ChevronRight className={cn("h-4 w-4 transition-transform duration-150", open && "rotate-90")} />
+                  </button>
                 </div>
 
                 {open && shown.length > 0 && (
-                  <ul className="mt-1 flex flex-col border-l border-[var(--border)] pl-3 ml-2.5">
+                  <ul className="mt-0.5 mb-2 ml-[1.05rem] flex flex-col border-l border-[var(--border)] pl-2">
                     {shown.map((page) => {
                       const current = page.slug === activePageSlug;
                       return (
@@ -250,10 +263,10 @@ export function DocsSidebar({
                             // colour alone says it to nobody else.
                             aria-current={current ? "page" : undefined}
                             className={cn(
-                              "-ml-3 block border-l-2 py-1 pl-3 text-sm",
+                              "block rounded-lg px-2.5 py-1.5 text-sm leading-snug",
                               current
-                                ? "border-[var(--accent)] font-medium text-[var(--accent)]"
-                                : "border-transparent text-[var(--muted)] hover:text-[var(--ink)]",
+                                ? "bg-[var(--accent-soft)] font-semibold text-[var(--accent)]"
+                                : "text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]",
                             )}
                           >
                             {page.title}

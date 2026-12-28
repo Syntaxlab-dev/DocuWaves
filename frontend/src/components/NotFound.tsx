@@ -111,7 +111,7 @@ export function NotFound() {
       </div>
       {similar.length > 0 && (
         <section className="mx-auto max-w-md">
-          <h2 className="text-sm font-medium uppercase tracking-wide text-[var(--muted)]">{t("notFound.similar")}</h2>
+          <h2 className="text-lg font-semibold tracking-tight">{t("notFound.similar")}</h2>
           <ul className="mt-3 divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--surface)]">
             {similar.map((hit) => (
               <li key={`${hit.project_slug}/${hit.page_slug}/${hit.language}`}>

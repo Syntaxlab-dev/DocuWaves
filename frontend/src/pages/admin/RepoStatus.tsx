@@ -1,9 +1,19 @@
-// The content repository's status line at the top of the admin area.
+// The content repository's status line in the content area.
 // Split out of pages/AdminApp.tsx, which keeps the layout and state.
 import { GitBranch, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { type ContentRepoStatus } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+
+/** Whether the status is something to act on: a remote that can't be
+ *  reached or doesn't belong to this instance, or private projects lying
+ *  readable in a public repository. */
+export function needsAttention(status: ContentRepoStatus | null): boolean {
+  if (!status) return false;
+  if (status.mode === "local") return false;
+  if (status.mode === "unrelated" || !status.connected) return true;
+  return status.exposure?.visibility === "public" && status.exposure.private_projects > 0;
+}
 
 /** What kind of content repository this instance has, and whether anything
  *  is wrong with it.
@@ -37,7 +47,13 @@ export function RepoStatusBar({
   const commit = status.last_commit ? `${status.branch} · ${status.last_commit.sha} · ${status.last_commit.message}` : status.branch;
 
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm">
+    <div
+      className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-sm ${
+        needsAttention(status)
+          ? "mb-5 rounded-xl border border-[color-mix(in_srgb,var(--danger)_40%,transparent)] bg-[var(--surface)] px-4 py-3"
+          : "text-[var(--muted)]"
+      }`}
+    >
       <GitBranch className="h-4 w-4 text-[var(--muted)]" />
       {local ? (
         <>
@@ -51,7 +67,7 @@ export function RepoStatusBar({
         </span>
       ) : status.connected ? (
         <>
-          <span className="text-[var(--accent)]">{t("admin.repoConnected")}</span>
+          <span>{t("admin.repoConnected")}</span>
           <span className="text-[var(--muted)]">{commit}</span>
         </>
       ) : (

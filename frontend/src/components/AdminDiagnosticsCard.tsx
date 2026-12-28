@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, Check, Download, Minus, RefreshCw, Globe } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { api, type Diagnostics, type ExportSummary } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -63,7 +64,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
  * full disk or an unreachable remote from inside the container would be
  * lying about what it can reach.
  */
-export function AdminDiagnosticsCard({ onClose }: { onClose: () => void }) {
+export function AdminDiagnosticsCard() {
   const { t, lang: uiLang } = useI18n();
   const [report, setReport] = useState<Diagnostics | null>(null);
   const [exportInfo, setExportInfo] = useState<ExportSummary | null>(null);
@@ -87,20 +88,15 @@ export function AdminDiagnosticsCard({ onClose }: { onClose: () => void }) {
   const conflicts = report?.operations.conflicts ?? [];
 
   return (
+    <>
+      <PageHeader title={t("diag.title")} description={t("settings.diagnostics")}>
+        <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          {t("diag.refresh")}
+        </Button>
+      </PageHeader>
     <Card className="mb-4">
-      <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle>{t("diag.title")}</CardTitle>
-        <div className="flex items-center gap-1">
-          <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            {t("diag.refresh")}
-          </Button>
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            {t("common.back")}
-          </Button>
-        </div>
-      </CardHeader>
-      <CardContent>
+      <CardContent className="pt-5">
         {!report ? (
           <p className="text-sm text-[var(--muted)]">{loading ? t("common.loading") : t("common.error")}</p>
         ) : (
@@ -290,5 +286,6 @@ export function AdminDiagnosticsCard({ onClose }: { onClose: () => void }) {
         )}
       </CardContent>
     </Card>
+    </>
   );
 }

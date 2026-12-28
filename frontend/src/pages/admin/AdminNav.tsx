@@ -1,146 +1,97 @@
-import type { ComponentType } from "react";
-import { NavLink } from "react-router-dom";
-import {
-  Activity,
-  BarChart3,
-  CircleCheckBig,
-  Download,
-  FileText,
-  KeyRound,
-  LayoutDashboard,
-  Palette,
-  ScrollText,
-  Stethoscope,
-  UserRound,
-  Users,
-} from "lucide-react";
+import { NavLink, useLocation } from "react-router-dom";
+import { ChevronRight, Settings } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
+import { panelFromPath, useAreas, type Area } from "@/pages/admin/areas";
+import { cn } from "@/lib/utils";
 
-/** The admin's areas. Each has its own address under /admin/, so a link to
- *  one can be shared and the browser's Back button goes where you were. The
- *  dashboard is /admin itself, the content (projects, categories, the
- *  editor) /admin/content. */
-export const ADMIN_PANELS = [
-  "reviews",
-  "import",
-  "insights",
-  "users",
-  "activity",
-  "branding",
-  "tokens",
-  "account",
-  "diagnostics",
-  "log",
-] as const;
-export type AdminPanel = (typeof ADMIN_PANELS)[number];
-
-export function panelFromPath(pathname: string): AdminPanel | null {
-  const segment = pathname.replace(/^\/admin\/?/, "").split("/")[0];
-  return (ADMIN_PANELS as readonly string[]).includes(segment) ? (segment as AdminPanel) : null;
-}
-
-type Item = { to: string; label: string; icon: ComponentType<{ className?: string }>; badge?: number; end?: boolean };
-
-/** Grouped instead of eleven buttons in one row: what you work on, who you
- *  work with, how the instance looks, and how it runs. Administrator areas
- *  are left out for everybody else -- the API refuses them anyway, so
- *  offering them would be offering a 403. */
+/** Six entries instead of twelve: the daily work, and one door to the
+ *  settings. While a settings area is open its neighbours are listed under
+ *  that door, so going from one to the next takes no detour. */
 export function AdminNav({
   isAdmin,
   canWrite,
   reviewCount,
-  onNavigate,
 }: {
   isAdmin: boolean;
   canWrite: boolean;
   reviewCount: number;
-  onNavigate?: () => void;
 }) {
   const { t } = useI18n();
-  const groups: { label: string; items: Item[] }[] = [
-    {
-      label: t("adminNav.content"),
-      items: [
-        { to: "/admin", label: t("adminNav.overview"), icon: LayoutDashboard, end: true },
-        { to: "/admin/content", label: t("adminNav.pages"), icon: FileText },
-        { to: "/admin/reviews", label: t("review.queueButton"), icon: CircleCheckBig, badge: reviewCount },
-        ...(canWrite ? [{ to: "/admin/import", label: t("import.title"), icon: Download }] : []),
-        { to: "/admin/insights", label: t("admin.insights"), icon: BarChart3 },
-      ],
-    },
-    {
-      label: t("adminNav.team"),
-      items: [
-        ...(isAdmin ? [{ to: "/admin/users", label: t("users.title"), icon: Users }] : []),
-        { to: "/admin/activity", label: t("activity.title"), icon: Activity },
-      ],
-    },
-    {
-      label: t("adminNav.settings"),
-      items: [
-        ...(isAdmin
-          ? [
-              { to: "/admin/branding", label: t("admin.branding"), icon: Palette },
-              { to: "/admin/tokens", label: t("admin.tokens"), icon: KeyRound },
-            ]
-          : []),
-        { to: "/admin/account", label: t("admin.account"), icon: UserRound },
-      ],
-    },
-    ...(isAdmin
-      ? [
-          {
-            label: t("adminNav.system"),
-            items: [
-              { to: "/admin/diagnostics", label: t("diag.title"), icon: Stethoscope },
-              { to: "/admin/log", label: t("adminLog.title"), icon: ScrollText },
-            ],
-          },
-        ]
-      : []),
-  ];
+  const { pathname } = useLocation();
+  const { work, settings } = useAreas(isAdmin, canWrite);
+  const panel = panelFromPath(pathname);
+  const settingsAreas = settings.flatMap((group) => group.areas);
+  const inSettings = panel === "settings" || settingsAreas.some((a) => a.panel === panel);
 
   return (
-    <nav aria-label={t("adminNav.label")} className="space-y-5 px-3 py-4">
-      {groups
-        .filter((group) => group.items.length > 0)
-        .map((group) => (
-          <div key={group.label}>
-            <p className="mb-1 px-2 text-xs font-medium text-[var(--muted)]">{group.label}</p>
-            <ul className="space-y-0.5">
-              {group.items.map((item) => (
-                <li key={item.to}>
-                  <NavLink
-                    to={item.to}
-                    end={item.end ?? false}
-                    onClick={onNavigate}
-                    className={({ isActive }) =>
-                      `flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors ${
-                        isActive
-                          ? "bg-[var(--surface-2)] font-medium text-[var(--accent)]"
-                          : "text-[var(--ink)] hover:bg-[var(--surface-2)]"
-                      }`
-                    }
-                  >
-                    <item.icon className="h-4 w-4 shrink-0 opacity-80" />
-                    <span className="truncate">{item.label}</span>
-                    {item.badge ? (
-                      // Kept out of the link's name ("Approvals", not
-                      // "Approvals 3"); the count is said in the title.
-                      <span
-                        aria-hidden="true"
-                        title={String(item.badge)}
-                        className="ml-auto rounded-full bg-[var(--accent)] px-1.5 text-[10px] font-semibold leading-4 text-[var(--accent-ink)]"
-                      >
-                        {item.badge}
-                      </span>
-                    ) : null}
-                  </NavLink>
+    <nav aria-label={t("adminNav.label")}>
+      <ul className="space-y-0.5">
+        {work.map((area) => (
+          <li key={area.to}>
+            <Item area={area} badge={area.panel === "reviews" ? reviewCount : 0} />
+          </li>
+        ))}
+        <li>
+          <Item area={{ panel: "settings", to: "/admin/settings", label: t("adminNav.settingsAll"), icon: Settings }}>
+            <ChevronRight
+              className={cn("ml-auto h-4 w-4 opacity-70 transition-transform", inSettings && "rotate-90")}
+              aria-hidden="true"
+            />
+          </Item>
+          {inSettings && (
+            <ul className="mt-0.5 ml-5 space-y-0.5 border-l border-[var(--deep-border)] pl-2">
+              {settingsAreas.map((area) => (
+                <li key={area.to}>
+                  <Item area={area} small />
                 </li>
               ))}
             </ul>
-          </div>
-        ))}
+          )}
+        </li>
+      </ul>
     </nav>
+  );
+}
+
+function Item({
+  area,
+  badge = 0,
+  small = false,
+  children,
+}: {
+  area: Area;
+  badge?: number;
+  small?: boolean;
+  children?: React.ReactNode;
+}) {
+  return (
+    <NavLink
+      to={area.to}
+      end={area.to === "/admin"}
+      className={({ isActive }) =>
+        cn(
+          "flex items-center gap-3 rounded-lg px-3 text-[0.9375rem] transition-colors",
+          small ? "py-1.5 text-sm" : "py-2",
+          isActive
+            ? "bg-[var(--deep-2)] font-semibold text-[var(--deep-ink)]"
+            : "text-[var(--deep-muted)] hover:bg-[var(--deep-2)] hover:text-[var(--deep-ink)]",
+        )
+      }
+    >
+      {!small && <area.icon className="h-[1.125rem] w-[1.125rem] shrink-0" />}
+      <span className="truncate">{area.label}</span>
+      {badge > 0 && (
+        // Kept out of the link's name ("Approvals", not "Approvals 3"); the
+        // count is said in the title.
+        <span
+          aria-hidden="true"
+          title={String(badge)}
+          className="ml-auto rounded-full bg-[var(--deep-accent)] px-2 text-xs font-bold leading-5 text-[var(--deep-base)]"
+        >
+          {badge}
+        </span>
+      )}
+      {children}
+    </NavLink>
   );
 }

@@ -3,14 +3,9 @@ import { EntityIcon, IconField } from "@/components/EntityIcon";
 // Split out of pages/AdminApp.tsx, which keeps the layout and state.
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import {
-  ArrowDown,
-  ArrowUp,
-  Pencil,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { RowActions } from "./RowActions";
 import { askConfirm } from "@/components/ConfirmDialog";
 import { api, ApiError, type Category } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -197,7 +192,7 @@ export function CategoriesPanel({
   return (
     <div>
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-medium uppercase tracking-wide text-[var(--muted)]">{t("admin.categories")}</h2>
+        <h2 className="px-2 text-xs font-semibold text-[var(--muted)]">{t("admin.categories")}</h2>
         {!readOnly && (
           <Button
             variant="ghost"
@@ -206,7 +201,8 @@ export function CategoriesPanel({
               setShowForm((v) => !v);
               setEditingId(null);
             }}
-            aria-label="add"
+            aria-label={t("admin.newCategory")}
+            title={t("admin.newCategory")}
           >
             <Plus className="h-4 w-4" />
           </Button>
@@ -271,7 +267,7 @@ export function CategoriesPanel({
                 else if (dropAt?.id === c.id) void dropCategory(c, dropAt.after);
               }}
               className={`group relative flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm ${
-                selected?.id === c.id ? "bg-[var(--accent-soft)]" : "hover:bg-[var(--surface-2)]"
+                selected?.id === c.id ? "bg-[var(--accent-soft)] font-medium text-[var(--accent)]" : "hover:bg-[var(--surface-2)]"
               } ${pageInto === c.id ? "ring-2 ring-[var(--accent)]" : ""} ${dragId === c.id ? "opacity-50" : ""}`}
             >
               {dropAt?.id === c.id && (
@@ -290,36 +286,16 @@ export function CategoriesPanel({
                 <span className="truncate">{c.name}</span>
               </button>
               {!readOnly && (
-                <span className="hover-reveal tree-actions flex items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-6 w-6"
-                    aria-label={t("admin.edit")}
-                    onClick={() => {
-                      setShowForm(false);
-                      setEditingId((current) => (current === c.id ? null : c.id));
-                    }}
-                  >
-                    <Pencil className="h-3 w-3" />
-                  </Button>
-                  <Button variant="ghost" size="icon" className="h-6 w-6" aria-label={t("dnd.moveUp")} disabled={i === 0} onClick={() => api.adminMoveCategory(c.id, -1).then(() => onChanged())}>
-                    <ArrowUp className="h-3 w-3" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-6 w-6"
-                    aria-label={t("dnd.moveDown")}
-                    disabled={i === siblings.length - 1}
-                    onClick={() => api.adminMoveCategory(c.id, 1).then(() => onChanged())}
-                  >
-                    <ArrowDown className="h-3 w-3" />
-                  </Button>
-                  <Button variant="ghost" size="icon" className="h-6 w-6" aria-label={t("admin.delete")} onClick={() => onDelete(c.id)}>
-                    <Trash2 className="h-3 w-3" />
-                  </Button>
-                </span>
+                <RowActions
+                  first={i === 0}
+                  last={i === siblings.length - 1}
+                  onEdit={() => {
+                    setShowForm(false);
+                    setEditingId((current) => (current === c.id ? null : c.id));
+                  }}
+                  onMove={(step) => void api.adminMoveCategory(c.id, step).then(() => onChanged())}
+                  onDelete={() => void onDelete(c.id)}
+                />
               )}
             </div>
             {editingId === c.id && !readOnly && (

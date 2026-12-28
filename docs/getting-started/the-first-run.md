@@ -30,7 +30,7 @@ If you configured [single sign-on](/p/docuwaves/pages/single-sign-on) before the
 
 With a setup code configured, this shortcut is off, because a provider login cannot carry the code. Set up with the code and a password first, using the same username your provider reports. Your first SSO sign-in then binds to that account.
 
-Everybody else is added afterwards, under **Accounts**, with the role they need — see [Accounts and roles](/p/docuwaves/pages/accounts-and-roles).
+Everybody else is added afterwards, under **Settings** → **Accounts**, with the role they need — see [Accounts and roles](/p/docuwaves/pages/accounts-and-roles).
 
 Once the account exists, `/admin` shows the ordinary sign-in form instead, and the setup screen is never offered again:
 
@@ -45,7 +45,7 @@ After the account come two steps you can skip:
 
 ## Check the content repository
 
-The admin area shows a status bar above everything else, and what it says depends on how you started.
+**Projects and pages** says at the foot of the page where the content lives. If something is wrong with the connection, the same line moves to the top. What it says depends on how you started.
 
 With no `CONTENT_REPO_URL` set, it reads **Content versioned locally (no remote)**. That is the normal state for a local install: every change is still a real commit with a full history, there is simply nowhere to push it, so there is no **Sync now** button either — nothing exists to fetch from.
 

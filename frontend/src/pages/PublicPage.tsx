@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Languages } from "lucide-react";
-import { ApiError, api, type Category, type Page, type Project, type VersionInfo } from "@/lib/api";
+import { ApiError, api, type Category, type Page, type Project, type ProjectNav, type VersionInfo } from "@/lib/api";
+import { Breadcrumb } from "@/components/Breadcrumb";
 import { MarkdownView } from "@/components/MarkdownView";
 import { PageFeedback } from "@/components/PageFeedback";
 import { PrintSource } from "@/components/PrintSource";
@@ -27,6 +28,12 @@ import { recordRead } from "@/lib/readerHistory";
  *  one entry is never worth a column, and two is where it starts telling a
  *  reader something the text above the fold didn't already. */
 const MIN_TOC_HEADINGS = 2;
+
+/** The section a page sits in, from the tree alone: known before the page
+ *  itself has arrived, so the contents can already show where it is. */
+function sectionOf(nav: ProjectNav | null, pageSlug: string | undefined): string | undefined {
+  return nav?.categories.find((c) => c.pages.some((p) => p.slug === pageSlug))?.slug;
+}
 
 export function PublicPage() {
   const navigate = useNavigate();
@@ -124,7 +131,7 @@ export function PublicPage() {
   if (pageStatus === "notfound" || navStatus === "notfound") return <NotFound />;
   if (pageStatus === "failed" || navStatus === "failed")
     return <p className="mx-auto max-w-5xl px-4 py-8 text-[var(--muted)]">{t("common.error")}</p>;
-  if (!data || !nav) return <p className="mx-auto max-w-5xl px-4 py-8 text-[var(--muted)]">{t("common.loading")}</p>;
+  if (!data || !nav) return <DocsShell nav={nav} activePageSlug={pageSlug} activeCategorySlug={sectionOf(nav, pageSlug)} loading />;
 
   const showToc = headings.length >= MIN_TOC_HEADINGS;
 
@@ -137,22 +144,47 @@ export function PublicPage() {
       activePageSlug={data.page.slug}
       aside={showToc ? <TableOfContents headings={headings} variant="column" /> : undefined}
     >
-      <div className="flex flex-wrap items-center gap-1 text-sm text-[var(--muted)]">
-        <Link to={docPath(data.project.slug, "")} className="hover:text-[var(--accent)]">
-          {data.project.name}
-        </Link>
-        <span>/</span>
-        <Link to={docPath(data.project.slug, `/c/${data.category.slug}`)} className="hover:text-[var(--accent)]">
-          {data.category.name}
-        </Link>
-      </div>
       <ReadingProgress />
       <BackToTop />
-      <div className="mt-2 mb-4 flex items-start gap-2">
-        <h1 className="min-w-0 flex-1 text-2xl font-semibold">{data.page.title}</h1>
-        {readEntry && <BookmarkButton entry={readEntry} />}
-        <ReaderSettings />
+      <div className="flex min-h-8 items-center justify-between gap-3">
+        <Breadcrumb
+          items={[
+            { label: data.project.name, to: docPath(data.project.slug, "") },
+            { label: data.category.name, to: docPath(data.project.slug, `/c/${data.category.slug}`) },
+          ]}
+        />
+        <div className="flex shrink-0 items-center">
+          {readEntry && <BookmarkButton entry={readEntry} />}
+          <ReaderSettings />
+        </div>
       </div>
+      <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-[2.5rem] sm:leading-[1.15]">{data.page.title}</h1>
+      {/* One quiet line under the title: how long, how current, who checked
+          it -- what a reader weighs before starting, not after finishing.
+          The date comes from the content repo's own log, not from the
+          page's `updated_at` column -- that one moves whenever the index is
+          rebuilt, which would tell a reader the page changed on a day
+          nothing about it did. A date and nothing else: who changed it,
+          why, and the diff all stay behind the admin login.
+          The review is a modest claim (a named person read this text on a
+          named day), so it gets no icon, badge or colour. Both halves or
+          nothing: a name without a date says nothing about whether the
+          check is recent. */}
+      <p className="mt-3 mb-8 flex flex-wrap gap-x-4 gap-y-1 text-sm text-[var(--muted)]">
+        {readingMinutes > 0 && <span>{t("page.readingTime").replace("{n}", String(readingMinutes))}</span>}
+        {data.last_updated && (
+          <span>
+            {t("page.lastUpdated")} <time dateTime={data.last_updated}>{formatIsoDate(data.last_updated, uiLang)}</time>
+          </span>
+        )}
+        {data.page.reviewed_by && data.page.reviewed_at && (
+          <span>
+            {t("page.reviewedBy")
+              .replace("{name}", data.page.reviewed_by)
+              .replace("{date}", formatIsoDate(data.page.reviewed_at, uiLang))}
+          </span>
+        )}
+      </p>
       {/* Between the title and the text, where it is read before the page
           is: what follows is not in the language that was asked for, and
           saying so plainly is the whole point -- the alternative would be
@@ -188,42 +220,12 @@ export function PublicPage() {
         lang={data.page.fallback ? data.page.language || undefined : undefined}
         glossary={glossary}
       />
-      {/* One quiet line under the text. The date comes from the content
-          repo's own log, not from the page's `updated_at` column -- that one
-          moves whenever the index is rebuilt, which would tell a reader the
-          page changed on a day nothing about it did.
-          A date and nothing else: who changed it, why, and the diff all
-          exist, and all of it stays behind the admin login (the content repo
-          is private, and its commit messages are its own business). */}
-      {/* Reading time sits on the same quiet line: it is about the text
-          (how long), the date is about the text (how current). */}
-      {(data.last_updated || readingMinutes > 0) && (
-        <p className="mt-8 text-xs text-[var(--muted)]">
-          {data.last_updated && (
-            <>
-              {t("page.lastUpdated")} <time dateTime={data.last_updated}>{formatIsoDate(data.last_updated, uiLang)}</time>
-            </>
-          )}
-          {data.last_updated && readingMinutes > 0 && " · "}
-          {readingMinutes > 0 && t("page.readingTime").replace("{n}", String(readingMinutes))}
-        </p>
-      )}
-      {/* The review note, in the same quiet register as the line above it
-          and directly under it -- the two say related things about how
-          current this page is.
-          No icon, no badge, no colour. What this line says is that a named
-          person read this text on a named day, which is a modest claim, and
-          dressing it up as a seal of approval would make it a bigger one
-          than anybody made. Both halves or nothing: a name without a date
-          says nothing about whether the check is recent, and the backend
-          never writes one without the other. */}
-      {data.page.reviewed_by && data.page.reviewed_at && (
-        <p className="mt-1 text-xs text-[var(--muted)]">
-          {t("page.reviewedBy")
-            .replace("{name}", data.page.reviewed_by)
-            .replace("{date}", formatIsoDate(data.page.reviewed_at, uiLang))}
-        </p>
-      )}
+      <PageFeedback
+        project={data.project.slug}
+        page={data.page.slug}
+        language={data.page.language}
+        version={data.page.version}
+      />
       {/* Told when this page changes. Only on the version a reader lands on,
           and never for a private project: feed readers never sign in. */}
       {!version && !data.project.private && (
@@ -233,12 +235,6 @@ export function PublicPage() {
           />
         </div>
       )}
-      <PageFeedback
-        project={data.project.slug}
-        page={data.page.slug}
-        language={data.page.language}
-        version={data.page.version}
-      />
       <PageFooterNav nav={nav} pageSlug={data.page.slug} lang={lang} version={version} />
       {/* Screen-invisible; the address and date a printout would otherwise
           not carry. Last in the flow so it lands at the foot of the text. */}

@@ -4,12 +4,12 @@
  *  happens -- every page as a draft, in one commit. */
 import { useState } from "react";
 import { toast } from "sonner";
-import { FileArchive, X } from "lucide-react";
 import { api, ApiError, type GitImportSource, type ImportSummary, type ImportTarget, type Project } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 
 const TOOL_NAMES: Record<ImportSummary["tool"], string> = {
   markdown: "Markdown",
@@ -27,11 +27,9 @@ const LIST_LIMIT = 30;
 
 export function ImportCard({
   projects,
-  onClose,
   onImported,
 }: {
   projects: Project[];
-  onClose: () => void;
   onImported: (projectSlug: string) => void;
 }) {
   const { t } = useI18n();
@@ -95,18 +93,10 @@ export function ImportCard({
   }
 
   return (
+    <>
+      <PageHeader title={t("import.title")} description={t("import.hint")} />
     <Card className="mb-4">
-      <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle className="flex items-center gap-2 text-base">
-          <FileArchive className="h-4 w-4" />
-          {t("import.title")}
-        </CardTitle>
-        <Button variant="ghost" size="icon" onClick={onClose} aria-label={t("admin.cancel")}>
-          <X className="h-4 w-4" />
-        </Button>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3 text-sm">
-        <p className="text-xs text-[var(--muted)]">{t("import.hint")}</p>
+      <CardContent className="flex flex-col gap-3 text-sm pt-5">
 
         <div role="group" aria-label={t("import.source")} className="flex w-fit rounded-lg border border-[var(--border)] p-0.5">
           {(["zip", "git"] as const).map((s) => (
@@ -301,5 +291,6 @@ export function ImportCard({
         )}
       </CardContent>
     </Card>
+    </>
   );
 }

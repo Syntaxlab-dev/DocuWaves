@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, ApiError } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 
-export function AccountCard({ onClose }: { onClose: () => void }) {
+export function AccountCard() {
   const { t } = useI18n();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -22,7 +22,6 @@ export function AccountCard({ onClose }: { onClose: () => void }) {
       toast.success(t("admin.passwordChanged"));
       setCurrentPassword("");
       setNewPassword("");
-      onClose();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : t("common.error"));
     } finally {
@@ -33,7 +32,7 @@ export function AccountCard({ onClose }: { onClose: () => void }) {
   return (
     <Card className="mb-4">
       <CardHeader>
-        <CardTitle className="text-base font-semibold text-[var(--ink)]">{t("admin.account")}</CardTitle>
+        <CardTitle className="text-base font-semibold text-[var(--ink)]">{t("admin.changePassword")}</CardTitle>
       </CardHeader>
       <CardContent>
         <form onSubmit={onSubmit} className="flex flex-col gap-3 sm:flex-row sm:items-end">
