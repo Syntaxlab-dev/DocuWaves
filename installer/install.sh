@@ -268,13 +268,95 @@ wizard_ask() {
 
 can_schedule() { command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; }
 
+# "<first 12 characters of the digest> <bytes>" for each layer of an image,
+# from the registry. Docker itself only names a layer's size once it is well
+# into it, too late for a total. Prints nothing if that does not work out.
+layer_sizes() {
+  case ${1##*/} in *:*) _repo=${1%:*} ;; *) _repo=$1 ;; esac
+  _manifest=$(timeout 20 docker manifest inspect "$1" 2>/dev/null | tr -d ' \t\n' | tr '{' '\n') || return 0
+  case $_manifest in
+    *'"manifests":'*)
+      _digest=$(printf '%s\n' "$_manifest" | awk -v arch="\"architecture\":\"$ARCH\"" '
+        match($0, /sha256:[0-9a-f]+/) { digest = substr($0, RSTART, RLENGTH) }
+        index($0, arch) && /"os":"linux"/ { print digest; exit }')
+      [ -n "$_digest" ] || return 0
+      _manifest=$(timeout 20 docker manifest inspect "$_repo@$_digest" 2>/dev/null | tr -d ' \t\n' | tr '{' '\n') || return 0
+      ;;
+  esac
+  printf '%s\n' "$_manifest" | awk '
+    layers && match($0, /sha256:[0-9a-f]+/) {
+      id = substr($0, RSTART + 7, 12)
+      if (match($0, /"size":[0-9]+/)) print id, substr($0, RSTART + 7, RLENGTH - 7)
+    }
+    /"layers":/ { layers = 1 }'
+}
+
+# Pulls an image, with a progress bar in the terminal and a percentage in the
+# browser wizard. The bar follows Docker's own API; whatever goes wrong with
+# it, the plain `docker pull` at the end has the last word and is instant
+# when everything is already here.
+pull_image() {
+  # mawk (Debian, Ubuntu) reads ahead in blocks unless told not to, and the
+  # bar would only appear once everything is over.
+  _awk="awk"
+  case $(awk -W version 2>&1 </dev/null) in *mawk*) _awk="awk -W interactive" ;; esac
+  _tty=0
+  [ ! -t 1 ] || _tty=1
+  if { [ "$_tty" = 1 ] || [ -n "$WIZ" ]; } && [ -S /var/run/docker.sock ] && command -v curl >/dev/null 2>&1; then
+    case ${1##*/} in
+      *@*) ;;
+      *:*)
+        [ "$_tty" = 0 ] || printf '  Connecting ...'
+        _sizes=$(layer_sizes "$1" || true)
+        # shellcheck disable=SC2016,SC2086 # awk's own $; $_awk is a command and its option
+        { printf '%s\n\n' "$_sizes"
+          curl -sN --unix-socket /var/run/docker.sock -X POST \
+            "http://localhost/images/create?fromImage=${1%:*}&tag=${1##*:}" 2>/dev/null || true
+        } | $_awk -v tty="$_tty" -v wizard="${WIZ:+$WIZ/progress}" '
+          function show(text) { if (tty) { printf "\r  %s\033[K", text; fflush() } }
+          function report(   id, done, loaded, count, p, i, bar) {
+            for (id in state) {
+              count++
+              if (state[id] == "done") { done++; loaded += size[id] } else loaded += now[id]
+            }
+            if (!count) return
+            if (!total) { show(sprintf("%d of %d parts, %.0f MB", done, count, loaded / 1000000)); return }
+            p = int(loaded * 100 / total)
+            if (p > 100) p = 100
+            if (p <= percent) return
+            percent = p
+            bar = ""
+            for (i = 1; i <= 25; i++) bar = bar (i <= p / 4 ? "#" : ".")
+            show(p == 100 ? "Unpacking ..." : sprintf("[%s] %3d %%   %.0f of %.0f MB", bar, p, loaded / 1000000, total / 1000000))
+            if (wizard) { print "image running " p " %" >>wizard; close(wizard) }
+          }
+          BEGIN { percent = -1 }
+          !stream { if ($0 == "") stream = 1; else { size[$1] = $2; total += $2; }; next }
+          !match($0, /"id":"[0-9a-f]+"/) { next }
+          {
+            id = substr($0, RSTART + 6, RLENGTH - 7)
+            if (length(id) != 12 || (total && !(id in size))) next
+          }
+          /"status":"(Already exists|Download complete|Pull complete)"/ { state[id] = "done" }
+          /"status":"Downloading"/ && match($0, /"current":[0-9]+/) {
+            now[id] = substr($0, RSTART + 10, RLENGTH - 10)
+            if (!total && match($0, /"total":[0-9]+/)) size[id] = substr($0, RSTART + 8, RLENGTH - 8)
+          }
+          { if (!(id in state)) state[id] = "waiting"; report() }
+          END { if (tty) { printf "\r\033[K"; fflush() } }' || true
+        ;;
+    esac
+  fi
+  docker pull -q "$1" >/dev/null
+}
+
 get_image() {
   [ "$IMAGE_READY" = 0 ] || return 0
   step "Getting DocuWaves ($IMAGE)"
   if docker image inspect "$IMAGE" >/dev/null 2>&1 && [ "${DOCUWAVES_SKIP_PULL:-0}" = 1 ]; then
     ok "Using the local image"
   else
-    docker pull -q "$IMAGE" >/dev/null ||
+    pull_image "$IMAGE" ||
       die "Could not download $IMAGE. Is the server online? (Before the first release there is no stable channel yet: --channel latest)"
     ok "Downloaded"
   fi
@@ -399,6 +481,7 @@ else
   [ "$FAMILY" != other ] || die "Install Docker with the Compose plugin (https://docs.docker.com/engine/install/), then run this again."
   confirm "Install Docker from Docker's official repository now?" ||
     die "DocuWaves needs Docker. Install it (https://docs.docker.com/engine/install/) and run this again."
+  say "This takes a minute or two ..."
   install_docker
   docker compose version >/dev/null 2>&1 || die "Docker was installed, but \`docker compose\` does not work. Check: docker compose version"
   ok "Docker installed"
@@ -533,7 +616,7 @@ get_image
 if [ -n "$WIZ" ] && [ "$PROXY" = 1 ]; then
   # Now rather than at the end, so that the page the browser is on is only
   # gone for a moment. If it fails here, the start below tries again.
-  docker pull -q caddy:2 >/dev/null 2>&1 || true
+  pull_image caddy:2 2>/dev/null || true
 fi
 wizard_progress image "done"
 

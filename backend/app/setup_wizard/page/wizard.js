@@ -577,7 +577,8 @@ async function follow() {
     show("run.title", t("run.lead"), [
       el("ul", { class: "tasks" }, tasks().map((task) => {
         const status = progress[task]?.state || "";
-        return el("li", { class: status }, el("span", { class: "mark", "aria-hidden": "true" }, { done: "✓", failed: "!" }[status] || ""), t(`run.${task}`));
+        return el("li", { class: status }, el("span", { class: "mark", "aria-hidden": "true" }, { done: "✓", failed: "!" }[status] || ""), t(`run.${task}`),
+          status === "running" && progress[task].text ? el("span", { class: "hint" }, progress[task].text) : null);
       })),
       failed ? el("div", { class: "note bad", role: "alert" }, el("strong", {}, t("run.failed")), failed.text ? el("p", {}, failed.text) : null, el("p", {}, t("run.failedHow"))) : null,
       !failed && failures > 4 ? note("warn", "", t("error.lost")) : null,
