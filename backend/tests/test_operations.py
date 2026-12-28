@@ -15,11 +15,13 @@ from app.services import (
 from app.settings import settings
 from tests.test_teamwork import ORIGIN, row, world, write  # noqa: F401 -- the fixture
 
-import app.main
-
 
 @pytest.fixture
 def stranger(world):  # noqa: F811
+    # Not at the top: importing the application opens its files at once, and
+    # only the fixture has pointed it away from /data by then.
+    import app.main
+
     login_throttle.reset()
     yield TestClient(app.main.app, headers=ORIGIN)
     login_throttle.reset()
