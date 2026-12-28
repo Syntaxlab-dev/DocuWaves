@@ -257,7 +257,7 @@ export function ProjectForm({ project, onDone }: { project: Project | null; onDo
         </label>
         {isPrivate && <p className="text-xs text-[var(--muted)]">{t("admin.visibilityHint")}</p>}
         {isPrivate && publicRepo !== null && (
-          <div className="rounded-md border border-red-400/60 bg-red-500/10 p-2 text-xs text-red-600 dark:text-red-400" role="alert">
+          <div className="rounded-md border border-[color-mix(in_srgb,var(--danger)_40%,transparent)] bg-[var(--danger-soft)] p-2 text-xs text-[var(--danger)]" role="alert">
             <p>{t("admin.publicRepoWarning").replace("{remote}", publicRepo)}</p>
             {needsAck && (
               <label className="mt-1.5 flex items-start gap-2">

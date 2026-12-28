@@ -168,8 +168,8 @@ export function applyAccent(accent: string) {
 }
 
 /** The surfaces accent-coloured text sits on, per scheme (index.css). */
-const LIGHT_SURFACES = ["#ffffff", "#f6f7f9", "#eef0f4"];
-const DARK_SURFACES = ["#0d1017", "#151920", "#1c212a"];
+const LIGHT_SURFACES = ["#ffffff", "#f4f7fb", "#e9eff6"];
+const DARK_SURFACES = ["#0a1220", "#111c2f", "#1a2841"];
 
 function luminanceOf(hex: string): number {
   const { r, g, b } = hexToRgb(hex);
@@ -201,6 +201,10 @@ export function readableAccent(accent: string, surfaces: string[]): string {
   }
   return towards ? "#ffffff" : "#000000";
 }
+
+/** index.css's own --accent in the light scheme, for the places that need the
+ *  built-in colour as a value: a colour field, a printed cover. */
+export const DEFAULT_ACCENT = "#0b63ce";
 
 const DEFAULT_FAVICON_HREF = "/favicon.svg";
 const DEFAULT_FAVICON_TYPE = "image/svg+xml";

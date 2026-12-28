@@ -19,7 +19,7 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { languageName } from "@/lib/lang";
 import { logoForTheme, useSite } from "@/lib/site";
-import { accentVariables } from "@/lib/theme";
+import { DEFAULT_ACCENT, accentVariables } from "@/lib/theme";
 import { PDF_DEFAULTS } from "@/lib/printBranding";
 import { toFieldValues, fromFieldValues, LocalizedInput } from "./shared";
 import { SkeletonLines } from "@/components/Skeleton";
@@ -166,14 +166,14 @@ export function BrandingCard({ isDark, onClose }: { isDark: boolean; onClose: ()
                 <input
                   type="color"
                   aria-label={t("admin.brandingAccent")}
-                  value={draft.accent || "#4f6df5"}
+                  value={draft.accent || DEFAULT_ACCENT}
                   onChange={(e) => patch({ accent: e.target.value })}
                   className="h-9 w-12 cursor-pointer rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1"
                 />
                 <Input
                   value={draft.accent}
                   onChange={(e) => patch({ accent: e.target.value })}
-                  placeholder="#4f6df5"
+                  placeholder={DEFAULT_ACCENT}
                   className="max-w-[10rem] font-mono"
                 />
                 <Button variant="outline" size="sm" onClick={() => patch({ accent: "" })}>
@@ -493,7 +493,7 @@ function AppearanceFields({
             >
               <span
                 className="h-4 w-4 rounded-full border border-black/10"
-                style={{ background: theme.accent || "#4f6df5" }}
+                style={{ background: theme.accent || DEFAULT_ACCENT }}
                 aria-hidden="true"
               />
               {t(`admin.theme.${theme.id}` as never)}

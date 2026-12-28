@@ -199,7 +199,7 @@ def web_manifest():
         "scope": "/",
         "display": "standalone",
         "background_color": "#ffffff",
-        "theme_color": branding.get("accent") or "#4f6df5",
+        "theme_color": branding.get("accent") or "#0b63ce",
         "icons": icons,
     }
     return JSONResponse(manifest, media_type="application/manifest+json", headers={"Cache-Control": "no-cache"})

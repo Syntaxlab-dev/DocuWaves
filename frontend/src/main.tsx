@@ -1,5 +1,8 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import "@fontsource-variable/figtree";
+import "@fontsource-variable/figtree/wght-italic.css";
+import "@fontsource-variable/jetbrains-mono";
 import "./index.css";
 import "highlight.js/styles/github-dark.css";
 import App from "./App.tsx";

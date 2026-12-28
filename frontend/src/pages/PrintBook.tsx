@@ -6,6 +6,7 @@ import { MarkdownView } from "@/components/MarkdownView";
 import { NotFound } from "@/components/NotFound";
 import { formatIsoDate } from "@/lib/dates";
 import { useI18n } from "@/lib/i18n";
+import { DEFAULT_ACCENT } from "@/lib/theme";
 import { useContentLang } from "@/lib/lang";
 import { PDF_DEFAULTS, PrintMargins } from "@/lib/printBranding";
 import { siteText, useDocumentTitle, useSite } from "@/lib/site";
@@ -123,7 +124,7 @@ export function PrintBook() {
       <div ref={body}>
         <section
           className={`book-cover book-cover-${pdf.template}`}
-          style={pdf.template === "band" ? { ["--cover" as string]: site.accent || "#4f6df5" } : undefined}
+          style={pdf.template === "band" ? { ["--cover" as string]: site.accent || DEFAULT_ACCENT } : undefined}
         >
           {logo && <img src={logo} alt="" className="book-cover-logo mb-6 h-12 w-auto max-w-[14rem] object-contain" />}
           <p className="text-sm uppercase tracking-wide text-[var(--muted)]">{siteName}</p>

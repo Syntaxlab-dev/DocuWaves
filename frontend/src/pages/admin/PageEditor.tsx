@@ -1675,8 +1675,8 @@ function StatusBar({
       <span aria-hidden="true">·</span>
       <span>{t("editor.statusReading").replace("{n}", String(readingMinutes(words)))}</span>
       {state && (
-        <span role="status" className={`ml-auto inline-flex items-center gap-1.5 ${dirty ? "text-amber-700 dark:text-amber-400" : ""}`}>
-          <span className={`h-1.5 w-1.5 rounded-full ${dirty ? "bg-amber-500" : "bg-emerald-500"}`} aria-hidden="true" />
+        <span role="status" className={`ml-auto inline-flex items-center gap-1.5 ${dirty ? "text-[var(--warning)]" : ""}`}>
+          <span className={`h-1.5 w-1.5 rounded-full ${dirty ? "bg-[var(--warning)]" : "bg-[var(--success)]"}`} aria-hidden="true" />
           {state}
         </span>
       )}
@@ -1718,13 +1718,13 @@ export function DraftBanner({
   return (
     <div
       className={`mb-3 flex flex-col gap-2 rounded-lg border px-3 py-2.5 text-sm ${
-        stale ? "border-amber-500/60 bg-amber-500/10" : "border-[var(--border)] bg-[var(--surface-2)]"
+        stale ? "border-[color-mix(in_srgb,var(--warning)_40%,transparent)] bg-[var(--warning-soft)]" : "border-[var(--border)] bg-[var(--surface-2)]"
       }`}
       data-testid={stale ? "draft-banner-stale" : "draft-banner"}
     >
       <span className="flex items-start gap-2 font-medium">
         {stale ? (
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--warning)]" aria-hidden="true" />
         ) : (
           <FileClock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--muted)]" aria-hidden="true" />
         )}

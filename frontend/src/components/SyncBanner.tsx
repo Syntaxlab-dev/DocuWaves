@@ -29,7 +29,7 @@ export function SyncBanner({ projectSlug, source }: { projectSlug: string; sourc
   const where = [source.path || "/", source.branch].filter(Boolean).join(" · ");
 
   return (
-    <div className="mb-4 rounded-lg border border-sky-400/60 bg-sky-500/10 px-3 py-2 text-sm text-sky-900 dark:text-sky-200">
+    <div className="mb-4 rounded-lg border border-[color-mix(in_srgb,var(--accent)_40%,transparent)] bg-[var(--accent-soft)] px-3 py-2 text-sm text-[var(--accent)]">
       <div className="flex items-start gap-2">
         <GitBranch className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         <div className="min-w-0 flex-1">

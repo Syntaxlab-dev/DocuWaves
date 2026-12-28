@@ -73,7 +73,7 @@ export function PreviewPage() {
     <div className="min-h-screen bg-[var(--bg)]">
       <header className="border-b border-[var(--border)] bg-[var(--surface)]">
         <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
-          <span className="flex items-center gap-1.5 rounded-full border border-amber-500/60 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-600">
+          <span className="flex items-center gap-1.5 rounded-full border border-[color-mix(in_srgb,var(--warning)_40%,transparent)] bg-[var(--warning-soft)] px-2.5 py-1 text-xs font-medium text-[var(--warning)]">
             <Eye className="h-3.5 w-3.5" aria-hidden="true" />
             {t("preview.badge")}
           </span>
@@ -99,7 +99,7 @@ export function PreviewPage() {
 
         {status === "ready" && data && (
           <>
-            <div className="mb-5 rounded-lg border border-amber-500/60 bg-amber-500/10 px-3 py-2.5 text-sm">
+            <div className="mb-5 rounded-lg border border-[color-mix(in_srgb,var(--warning)_40%,transparent)] bg-[var(--warning-soft)] px-3 py-2.5 text-sm">
               <p>{t("preview.notice")}</p>
               {/* The expiry, said out loud. A link that simply stops working
                   one morning reads as a fault; a date reads as a deadline,
