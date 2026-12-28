@@ -61,7 +61,7 @@ export function Advice({ entries }: { entries: Entry[] }) {
                   {place && (
                     <>
                       {" "}
-                      <Link to={place} className="text-[var(--accent)] hover:underline">
+                      <Link to={place} className="text-[var(--accent)] underline underline-offset-2">
                         {t("advice.go")}
                       </Link>
                     </>
