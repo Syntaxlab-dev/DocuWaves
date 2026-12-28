@@ -104,9 +104,9 @@ export function TableOfContents({
 
   return (
     <aside className="hidden xl:block xl:w-56 xl:shrink-0">
-      <div className="sticky top-6 max-h-[calc(100vh-5rem)] overflow-y-auto">
-        <div className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">{t("page.onThisPage")}</div>
-        <List headings={headings} active={active} className="mt-2" />
+      <div className="sticky top-26 max-h-[calc(100vh-8rem)] overflow-y-auto">
+        <div className="text-sm font-semibold">{t("page.onThisPage")}</div>
+        <List headings={headings} active={active} className="mt-3 border-l border-[var(--border)]" />
       </div>
     </aside>
   );
@@ -114,7 +114,7 @@ export function TableOfContents({
 
 function List({ headings, active, className }: { headings: Heading[]; active: string; className?: string }) {
   return (
-    <ul className={cn("flex flex-col gap-1 text-sm", className)}>
+    <ul className={cn("flex flex-col text-sm", className)}>
       {headings.map((heading) => {
         const current = heading.id === active;
         return (
@@ -126,7 +126,7 @@ function List({ headings, active, className }: { headings: Heading[]; active: st
               // only a colour, and a screen reader announces it too.
               aria-current={current ? "location" : undefined}
               className={cn(
-                "block border-l-2 pl-2 -ml-[2px] hover:text-[var(--accent)]",
+                "-ml-px block border-l-2 py-1 pl-3 leading-snug hover:text-[var(--accent)]",
                 // The left rule is always there, transparent when inactive:
                 // colouring a border that only exists on the active entry
                 // would shift every other line by two pixels as the reader
@@ -134,7 +134,7 @@ function List({ headings, active, className }: { headings: Heading[]; active: st
                 current
                   ? "border-[var(--accent)] font-medium text-[var(--accent)]"
                   : "border-transparent text-[var(--muted)]",
-                heading.level === 3 && "pl-4 text-xs",
+                heading.level === 3 && "pl-6 text-[0.8125rem]",
               )}
             >
               {heading.text}

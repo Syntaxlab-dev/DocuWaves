@@ -45,11 +45,11 @@ export function GlossaryPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8">
+    <div className="mx-auto max-w-3xl px-4 py-10 pb-20">
       <Link to={docPath(projectSlug, "")} className="text-sm text-[var(--accent)] hover:underline">
         ← {projectName || projectSlug}
       </Link>
-      <h1 className="mt-2 text-2xl font-semibold">{t("glossary.title")}</h1>
+      <h1 className="mt-2 text-3xl font-bold tracking-tight">{t("glossary.title")}</h1>
       {terms === null && <p className="mt-6 text-[var(--muted)]">{t("common.loading")}</p>}
       {terms?.length === 0 && <p className="mt-6 text-[var(--muted)]">{t("glossary.empty")}</p>}
       {groups.length > 1 && (

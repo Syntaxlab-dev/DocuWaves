@@ -31,6 +31,16 @@ async function signIn(page: Page) {
   await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toHaveCount(0);
 }
 
+/** Opens one area of the settings: they are one entry in the navigation
+ *  that unfolds, not ten of them side by side. */
+async function openSettings(page: Page, name: string) {
+  const nav = page.getByRole("navigation", { name: "Admin" });
+  await nav.getByRole("link", { name: "Settings", exact: true }).click();
+  await nav.getByRole("link", { name, exact: true }).click();
+}
+
+const SETTINGS = ["Branding", "Accounts", "API tokens", "Diagnostics", "Log", "Import", "Account"];
+
 test.describe.configure({ mode: "serial" });
 
 test("a fresh instance asks for the first admin", async ({ page }) => {
@@ -98,8 +108,11 @@ test("the page is on the public site", async ({ page }) => {
 
 test("search finds it", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("textbox", { name: "Search…" }).fill("green light");
-  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Search…" }).click();
+  const quick = page.getByRole("dialog", { name: "Quick search" });
+  await quick.getByRole("combobox").fill("green light");
+  await expect(quick.getByRole("option", { name: /Installing the widget/ })).toBeVisible();
+  await quick.getByRole("button", { name: /All results/ }).click();
   await expect(page.getByRole("heading", { name: "Search results" })).toBeVisible();
   const hit = page.getByRole("link", { name: /Installing the widget/ });
   await expect(hit).toHaveAttribute("href", "/p/handbook/pages/installing-the-widget");
@@ -170,6 +183,7 @@ test("a saved project can be read offline", async ({ browser }) => {
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await page.getByRole("button", { name: "Download" }).click();
   await page.getByRole("button", { name: "Save for offline reading" }).click();
   await expect(page.getByRole("button", { name: "Update the offline copy" })).toBeVisible({ timeout: 30_000 });
   expect(errors).toEqual([]);
@@ -253,6 +267,7 @@ test("text is replaced across the project", async ({ page, request }) => {
   const errors = watchErrors(page);
   await signIn(page);
   await page.getByRole("button", { name: "Handbook" }).click();
+  await page.getByRole("button", { name: "Tools" }).click();
   await page.getByRole("button", { name: "Search and replace" }).click();
   await page.getByRole("textbox", { name: "Find" }).fill("light turns green");
   await page.getByRole("textbox", { name: "Replace with" }).fill("lamp turns blue");
@@ -270,10 +285,13 @@ test("every admin panel opens without an error", async ({ page }) => {
   const errors = watchErrors(page);
   await signIn(page);
   const nav = page.getByRole("navigation", { name: "Admin" });
-  for (const name of ["Branding", "Accounts", "Approvals", "Activity", "Insights", "API tokens", "Diagnostics", "Log", "Import", "Account"]) {
-    await nav.getByRole("link", { name, exact: true }).click();
-    // Every panel opens with a card title; seeing one means it rendered.
-    await expect(page.locator("main, body").getByRole("heading", { level: 3 }).first()).toBeVisible();
+  for (const name of ["Approvals", "Activity", "Insights", "Settings", ...SETTINGS]) {
+    if (SETTINGS.includes(name)) await openSettings(page, name);
+    else await nav.getByRole("link", { name, exact: true }).click();
+    // Every area opens under a heading of its own; seeing exactly that one
+    // means it rendered.
+    await expect(page.locator("main").getByRole("heading", { level: 1 })).toHaveCount(1);
+    await expect(nav.getByRole("link", { name, exact: true })).toHaveAttribute("aria-current", "page");
     await page.waitForLoadState("networkidle");
   }
   expect(errors).toEqual([]);
@@ -286,7 +304,7 @@ test("a read-only account gets Write in one project", async ({ page, browser }) 
     data: { username: "petra", password: "petra-password-123", role: "viewer" },
   });
   expect(made.status()).toBe(201);
-  await page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "Accounts", exact: true }).click();
+  await openSettings(page, "Accounts");
   await page.getByRole("button", { name: "Permissions per project" }).click();
   await page.getByRole("combobox", { name: "Permission in Handbook" }).selectOption("editor");
   await expect(page.getByText("1 project exception(s)")).toBeVisible();
@@ -498,12 +516,14 @@ test("deleting asks in the app, and a page can be brought back", async ({ page }
   // A category asks first, in a dialog of the app's own.
   const category = cats.locator("div.group").filter({ has: page.getByRole("button", { name: "Scratch" }) });
   await category.hover();
+  await category.getByRole("button", { name: "More" }).click();
   await category.getByRole("button", { name: "Delete" }).click();
   const dialog = page.getByRole("alertdialog", { name: 'Delete the category "Scratch"?' });
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(cats.getByRole("button", { name: "Scratch" })).toBeVisible();
   await category.hover();
+  await category.getByRole("button", { name: "More" }).click();
   await category.getByRole("button", { name: "Delete" }).click();
   await dialog.getByRole("button", { name: "Delete" }).click();
   await expect(cats.getByRole("button", { name: "Scratch" })).toHaveCount(0);
@@ -583,7 +603,7 @@ test("a reader's bookmarks and recent pages come back in the quick search", asyn
 
 test("an announcement set in the admin shows until a reader closes it", async ({ page }) => {
   await signIn(page);
-  await page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "Branding" }).click();
+  await openSettings(page, "Branding");
   await page.getByRole("textbox", { name: "Announcement text" }).fill("Maintenance on Friday");
   // .last(): the first "Save" is the one drawn inside the header preview.
   await page.getByRole("button", { name: "Save" }).last().click();
@@ -599,7 +619,7 @@ test("an announcement set in the admin shows until a reader closes it", async ({
 
 test("a ready-made theme sets the look of the public site in one click", async ({ page }) => {
   await signIn(page);
-  await page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "Branding" }).click();
+  await openSettings(page, "Branding");
   await page.getByRole("button", { name: "Graphite" }).click();
   await expect(page.getByRole("button", { name: "Sharp" })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("textbox", { name: "Custom CSS" }).fill(".markdown-body h1 { letter-spacing: 1px; }");
@@ -707,6 +727,57 @@ test("on a phone the admin lists pages and opens the editor without sideways scr
   await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
 });
 
+test("Ctrl+K finds a page by its title and opens an area by its name", async ({ page }) => {
+  const errors = watchErrors(page);
+  await signIn(page);
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "Search or jump to" });
+  await palette.getByRole("combobox").fill("setting up");
+  await expect(palette.getByRole("option", { name: /Setting up the widget/ })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(palette).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Setting up the widget");
+
+  await page.getByRole("button", { name: "Search or jump" }).click();
+  await palette.getByRole("combobox").fill("diagn");
+  await palette.getByRole("option", { name: /Diagnostics/ }).click();
+  await expect(page).toHaveURL(/\/admin\/diagnostics$/);
+  expect(errors).toEqual([]);
+});
+
+test("a new page from anywhere: title, place, text, published in one click", async ({ page, request }) => {
+  const errors = watchErrors(page);
+  await signIn(page);
+  // From the overview, with nothing picked in the content tree.
+  await page.goto("/admin");
+  await page.locator("main").getByRole("button", { name: "New page" }).click();
+  const dialog = page.getByRole("dialog", { name: "New page" });
+  await dialog.getByLabel("Page title").fill("Spare parts");
+  await dialog.getByLabel("Project").selectOption({ label: "Handbook" });
+  await dialog.getByLabel("Category").selectOption({ label: "Create a new category…" });
+  await dialog.getByLabel("Name of the new category").fill("Service");
+  await dialog.getByRole("button", { name: "Continue to the text" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Spare parts");
+  await page.getByRole("button", { name: "Markdown" }).click();
+  await page.locator("textarea").first().fill("Order them by number.\n");
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: /^Saved / })).toBeVisible();
+  // Live now, so the button that makes it live is gone.
+  await expect(page.getByRole("button", { name: "Publish", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Published" })).toBeVisible();
+  await expect
+    .poll(async () => (await request.get("/api/public/projects/handbook/pages/spare-parts")).status())
+    .toBe(200);
+  // ...and the switch takes it back in the same sitting.
+  await page.getByRole("button", { name: "Published" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect
+    .poll(async () => (await request.get("/api/public/projects/handbook/pages/spare-parts", { maxRedirects: 0 })).status())
+    .toBe(404);
+  expect(errors).toEqual([]);
+});
+
 
 /** What axe finds that a reader or author would actually hit: WCAG A and
  *  AA rules, serious and critical only. */
@@ -738,11 +809,16 @@ test("public pages and the admin pass an accessibility check, light and dark", a
   await signIn(page);
   problems.push(...(await accessibilityProblems(page)));
   const nav = page.getByRole("navigation", { name: "Admin" });
-  for (const name of ["Projects and pages", "Branding", "Accounts", "Approvals", "Insights", "Diagnostics"]) {
-    await nav.getByRole("link", { name, exact: true }).click();
+  for (const name of ["Projects and pages", "Approvals", "Insights", "Settings", "Branding", "Accounts", "Diagnostics"]) {
+    if (SETTINGS.includes(name)) await openSettings(page, name);
+    else await nav.getByRole("link", { name, exact: true }).click();
     await page.waitForLoadState("networkidle");
     problems.push(...(await accessibilityProblems(page)));
   }
+  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("dialog", { name: "Search or jump to" })).toBeVisible();
+  problems.push(...(await accessibilityProblems(page)));
+  await page.keyboard.press("Escape");
   // The editor, visual mode.
   await nav.getByRole("link", { name: "Projects and pages", exact: true }).click();
   await page.getByText("Handbook", { exact: true }).click();

@@ -36,7 +36,7 @@ DocuWaves serves every version at once out of a single checkout, and a contribut
 
 ## Freezing one
 
-In the admin area, open a project and click **Versions**. Give the version:
+In the admin area, open a project and pick **Versions** from its **Tools** menu. Give the version:
 
 - an **id** — `v2.0`. It becomes the directory name and the URL segment.
 - a **label** — `2.0`. It is what the switcher shows.

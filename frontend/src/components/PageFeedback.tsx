@@ -94,7 +94,7 @@ export function PageFeedback({
   }
 
   return (
-    <div className="page-feedback mt-10 border-t border-[var(--border)] pt-4 text-sm">
+    <div className="page-feedback mt-14 rounded-2xl bg-[var(--surface-2)] px-5 py-4 text-sm">
       {state === "done" ? (
         <p className="text-[var(--muted)]">{t("feedback.thanks")}</p>
       ) : ticket && (state === "note" || (state === "sending" && note)) ? (
@@ -114,14 +114,14 @@ export function PageFeedback({
             maxLength={1000}
             rows={3}
             onChange={(event) => setNote(event.target.value)}
-            className="w-full rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 text-sm"
+            className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm"
           />
           <p className="text-xs text-[var(--muted)]">{t("feedback.notePrivacy")}</p>
           <div className="flex gap-2">
             <button
               type="submit"
               disabled={state === "sending" || !note.trim()}
-              className="rounded-lg border border-[var(--border)] px-3 py-1.5 hover:bg-[var(--surface-2)] disabled:opacity-50"
+              className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-medium hover:border-[var(--accent)] disabled:opacity-50"
             >
               {t("feedback.send")}
             </button>
@@ -136,14 +136,14 @@ export function PageFeedback({
           </div>
         </form>
       ) : (
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-[var(--muted)]">{t("feedback.question")}</span>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="text-base font-medium">{t("feedback.question")}</span>
           <div className="flex gap-2">
             <button
               type="button"
               disabled={state === "sending"}
               onClick={() => vote(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-1.5 hover:bg-[var(--surface-2)] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-medium hover:border-[var(--accent)] disabled:opacity-50"
             >
               <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
               {t("feedback.yes")}
@@ -152,7 +152,7 @@ export function PageFeedback({
               type="button"
               disabled={state === "sending"}
               onClick={() => vote(false)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-1.5 hover:bg-[var(--surface-2)] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-medium hover:border-[var(--accent)] disabled:opacity-50"
             >
               <ThumbsDown className="h-3.5 w-3.5" aria-hidden="true" />
               {t("feedback.no")}

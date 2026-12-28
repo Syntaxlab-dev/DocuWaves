@@ -14,7 +14,7 @@ published: true
 ---
 ```
 
-Omit `published`, or set it to `false`, and the page is a draft. In the editor it is the **Published** toggle above the tabs; switching it is its own commit, `Publish page: <title>` or `Unpublish page: <title>`.
+Omit `published`, or set it to `false`, and the page is a draft. In the editor, **Publish** at the top saves the text and puts the page live in one step. The switch under **Page properties** does the same with the next **Save**, and takes a live page offline again. Either way it is its own commit, `Publish page: <title>` or `Unpublish page: <title>`.
 
 It is a separate commit on purpose. Publishing is a decision about what readers should see, not an edit to the text, and keeping the two apart means the history says which one happened.
 

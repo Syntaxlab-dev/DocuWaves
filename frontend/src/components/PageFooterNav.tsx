@@ -67,7 +67,7 @@ export function PageFooterNav({
         to={docPath(nav.project.slug, `/pages/${entry.page.slug}`)}
         // "[" and "]" follow these (see Shortcuts.tsx).
         data-page-nav={direction}
-        className={`group flex flex-col gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 transition-colors hover:border-[var(--accent)] ${
+        className={`lift group flex min-w-0 flex-col gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-5 py-4 ${
           isNext ? "text-right sm:col-start-2" : ""
         }`}
       >
@@ -78,7 +78,7 @@ export function PageFooterNav({
           <span className="truncate">{entry.category.name}</span>
           {isNext && <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />}
         </span>
-        <span className="truncate font-medium group-hover:text-[var(--accent)]">{entry.page.title}</span>
+        <span className="truncate text-lg font-semibold group-hover:text-[var(--accent)]">{entry.page.title}</span>
         {teaser && <span className="line-clamp-2 text-sm text-[var(--muted)]">{teaser}</span>}
       </Link>
     );
@@ -87,7 +87,7 @@ export function PageFooterNav({
   return (
     // col-start-2 on "next" so a first page's lone "next" still sits on the
     // right, where the reader's eye already is.
-    <nav className="mt-12 grid gap-3 border-t border-[var(--border)] pt-6 sm:grid-cols-2" aria-label={t("page.pageNav")}>
+    <nav className="mt-8 grid gap-4 sm:grid-cols-2" aria-label={t("page.pageNav")}>
       {previous && card(previous, "previous")}
       {next && card(next, "next")}
     </nav>

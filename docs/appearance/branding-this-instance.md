@@ -69,7 +69,7 @@ On a multi-language instance, `name`, `tagline` and `footer_text` each accept a 
 
 ## Editing it in the browser
 
-**Branding** in the admin header opens a panel with the site name, the tagline, a colour picker, footer text, footer link rows, and upload buttons for the three images — plus a live preview of the header as you type. Saving writes `_site.yml`, commits it as `Update site branding`, and pushes it.
+**Branding**, under **Settings** in the admin area, opens a panel with the site name, the tagline, a colour picker, footer text, footer link rows, and upload buttons for the three images — plus a live preview of the header as you type. Saving writes `_site.yml`, commits it as `Update site branding`, and pushes it.
 
 ![The branding panel: a live preview of the site header showing the name and tagline, then fields for site name and tagline, a read-only content-languages line, an accent colour picker, upload slots for logo, dark-mode logo and favicon, and footer text and links](../assets/admin-branding.png)
 

@@ -1,7 +1,8 @@
 import { useMemo } from "react";
-import { EntityIcon } from "@/components/EntityIcon";
+import { Breadcrumb } from "@/components/Breadcrumb";
+import { IconTile } from "@/components/IconTile";
 import { Link, useParams } from "react-router-dom";
-import { FileText } from "lucide-react";
+import { ChevronRight, FileText, Printer } from "lucide-react";
 import { DocsShell } from "@/components/DocsShell";
 import { NotFound } from "@/components/NotFound";
 import { categoryAncestors, subcategories, useProjectNav, visibleCategories } from "@/lib/nav";
@@ -53,53 +54,44 @@ export function PublicCategory() {
 
   if (status === "notfound") return <NotFound />;
   if (status === "failed") return <p className="mx-auto max-w-5xl px-4 py-8 text-[var(--muted)]">{t("common.error")}</p>;
-  if (!nav) return <p className="mx-auto max-w-5xl px-4 py-8 text-[var(--muted)]">{t("common.loading")}</p>;
+  if (!nav) return <DocsShell nav={null} wide loading />;
   if (!category) return <NotFound />;
 
   const parents = categoryAncestors(nav, category.slug);
   const children = subcategories(nav, category.slug);
 
   return (
-    <DocsShell nav={nav} activeCategorySlug={category.slug}>
+    <DocsShell nav={nav} activeCategorySlug={category.slug} wide>
       {/* The way back up: the project, then every section this one sits
           in, so a reader deep in a nested section is never one "back" link
           away from losing their place. */}
-      <nav aria-label={t("category.breadcrumb")} className="flex flex-wrap items-center gap-x-1 text-sm">
-        <Link to={docPath(nav.project.slug, "")} className="text-[var(--accent)]">
-          ← {nav.project.name}
-        </Link>
-        {parents.map((p) => (
-          <span key={p.id} className="flex items-center gap-1">
-            <span className="text-[var(--muted)]" aria-hidden="true">/</span>
-            <Link to={docPath(nav.project.slug, `/c/${p.slug}`)} className="text-[var(--accent)]">
-              {p.name}
-            </Link>
-          </span>
-        ))}
-      </nav>
-      <div className="mt-2 flex items-center gap-2">
-        <span className="text-2xl">
-          <EntityIcon icon={category.icon} className="h-7 w-7" />
-        </span>
-        <h1 className="text-2xl font-semibold">{category.name}</h1>
+      <Breadcrumb
+        items={[
+          { label: nav.project.name, to: docPath(nav.project.slug, "") },
+          ...parents.map((p) => ({ label: p.name, to: docPath(nav.project.slug, `/c/${p.slug}`) })),
+        ]}
+      />
+      <div className="mt-4 flex items-center gap-4">
+        <IconTile icon={category.icon} name={category.name} color={nav.project.color} />
+        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{category.name}</h1>
       </div>
-      <Link
-        to={path(
-          `/p/${nav.project.slug}/print?category=${encodeURIComponent(category.slug)}` +
-            (version ? `&version=${encodeURIComponent(version)}` : ""),
+      <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+        <Link
+          to={path(
+            `/p/${nav.project.slug}/print?category=${encodeURIComponent(category.slug)}` +
+              (version ? `&version=${encodeURIComponent(version)}` : ""),
+          )}
+          className="inline-flex items-center gap-1.5 text-[var(--muted)] hover:text-[var(--accent)]"
+        >
+          <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+          {t("book.linkCategory")}
+        </Link>
+        {/* Feeds follow the version a reader lands on, and a private project
+            has none (feed readers never sign in). */}
+        {!version && !nav.project.private && (
+          <FeedLink path={`/p/${encodeURIComponent(nav.project.slug)}/c/${encodeURIComponent(category.slug)}`} />
         )}
-        className="mt-2 inline-block text-sm text-[var(--accent)] hover:underline"
-      >
-        {t("book.linkCategory")} →
-      </Link>
-      {/* Feeds follow the version a reader lands on, and a private project
-          has none (feed readers never sign in). */}
-      {!version && !nav.project.private && (
-        <FeedLink
-          path={`/p/${encodeURIComponent(nav.project.slug)}/c/${encodeURIComponent(category.slug)}`}
-          className="ml-4"
-        />
-      )}
+      </div>
 
       {children.length > 0 && (
         <CategoryTiles
@@ -111,19 +103,23 @@ export function PublicCategory() {
       )}
 
       {category.pages.length > 0 && (
-      <div className="mt-6 flex flex-col divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--surface)]">
-        {category.pages.map((p) => (
-          <Link
-            key={p.id}
-            to={docPath(nav.project.slug, `/pages/${p.slug}`)}
-            className="flex items-center gap-2 px-4 py-3 text-sm hover:bg-[var(--surface-2)]"
-          >
-            <FileText className="h-4 w-4 text-[var(--muted)]" />
-            {p.title}
-            {p.fallback && <FallbackBadge language={p.language ?? ""} />}
-          </Link>
-        ))}
-      </div>
+        <ul className="mt-8 divide-y divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
+          {category.pages.map((p) => (
+            <li key={p.id}>
+              <Link
+                to={docPath(nav.project.slug, `/pages/${p.slug}`)}
+                className="group flex items-center gap-3 px-5 py-3.5 font-medium hover:bg-[var(--surface-2)]"
+              >
+                <FileText className="h-4 w-4 shrink-0 text-[var(--muted)]" aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate">
+                  {p.title}
+                  {p.fallback && <FallbackBadge language={p.language ?? ""} />}
+                </span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-[var(--muted)] transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+              </Link>
+            </li>
+          ))}
+        </ul>
       )}
     </DocsShell>
   );

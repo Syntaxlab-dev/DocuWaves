@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { EntityIcon } from "@/components/EntityIcon";
 import { Link, useNavigate } from "react-router-dom";
-import { Search } from "lucide-react";
+import { ArrowRight, Search } from "lucide-react";
 import { api, type ChangelogEntry, type Project } from "@/lib/api";
 import { formatIsoDate } from "@/lib/dates";
 import { useReaderHistory, type ReadEntry } from "@/lib/readerHistory";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { IconTile } from "@/components/IconTile";
+import { SkeletonLines } from "@/components/Skeleton";
+import { Waves } from "@/components/Waves";
 import { CoverImage } from "@/components/CoverImage";
 import { PrivateBadge } from "@/components/PrivateBadge";
 import { useI18n } from "@/lib/i18n";
@@ -76,25 +77,25 @@ export function PublicHome() {
   const cover = showCategories ? soleProject?.image_url : null;
 
   return (
-    <div className="view-enter mx-auto max-w-5xl px-4 py-8">
+    <div className="view-enter">
       {/* The first screen asks the one question most visitors arrived with
           -- "where is the bit about X?" -- with a field big enough to be
           the obvious first move, instead of a heading and a link. */}
-      <header className="home-hero relative isolate overflow-hidden rounded-2xl border border-[var(--border)] px-5 py-10 text-center sm:px-10 sm:py-14">
+      <header className="home-hero relative isolate overflow-hidden px-5 pt-16 pb-32 text-center sm:pt-24 sm:pb-44">
         {cover && (
           <img
             src={cover}
             alt=""
-            className="absolute inset-0 -z-10 h-full w-full object-cover opacity-20"
+            className="absolute inset-0 -z-10 h-full w-full object-cover opacity-15"
             onError={(e) => (e.currentTarget.style.display = "none")}
           />
         )}
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{siteText(site, "name", lang)}</h1>
-        {subtitle && <p className="mx-auto mt-2 max-w-xl text-[var(--muted)] sm:text-lg">{subtitle}</p>}
-        <form onSubmit={onSearch} role="search" className="mx-auto mt-6 max-w-xl">
+        <h1 className="mx-auto max-w-4xl text-4xl font-bold tracking-tight sm:text-6xl">{siteText(site, "name", lang)}</h1>
+        {subtitle && <p className="mx-auto mt-4 max-w-2xl text-lg text-[var(--deep-muted)] sm:text-xl">{subtitle}</p>}
+        <form onSubmit={onSearch} role="search" className="mx-auto mt-9 max-w-2xl">
           <div className="relative">
             <Search
-              className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[var(--muted)]"
+              className="pointer-events-none absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-[var(--muted)]"
               aria-hidden="true"
             />
             <input
@@ -103,17 +104,21 @@ export function PublicHome() {
               onChange={(e) => setQ(e.target.value)}
               placeholder={t("home.searchPlaceholder")}
               aria-label={t("home.searchPlaceholder")}
-              className="h-14 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-12 pr-4 text-base shadow-[var(--shadow)] outline-none transition focus:border-[var(--accent)] focus:ring-4 focus:ring-[var(--accent-soft)]"
+              className="h-15 w-full rounded-full border-2 border-transparent bg-[var(--surface)] pr-5 pl-13 text-lg text-[var(--ink)] shadow-[var(--shadow-pop)] outline-none placeholder:text-[var(--muted)] focus:border-[var(--deep-accent)]"
             />
           </div>
         </form>
+        <Waves className="absolute inset-x-0 bottom-0 -z-10 h-28 w-full sm:h-36" />
       </header>
 
-      {projects === null && <p className="mt-8 text-[var(--muted)]">{t("common.loading")}</p>}
-      {projects !== null && projects.length === 0 && <p className="mt-8 text-[var(--muted)]">{t("home.empty")}</p>}
+      <div className="mx-auto max-w-6xl px-4 pt-6 pb-20 sm:px-6">
+      {projects === null && <SkeletonLines rows={3} label={t("common.loading")} />}
+      {projects !== null && projects.length === 0 && (
+        <p className="py-10 text-center text-lg text-[var(--muted)]">{t("home.empty")}</p>
+      )}
 
       {projects !== null && projects.length > 0 && (
-        <h2 className="mt-8 text-sm font-medium uppercase tracking-wide text-[var(--muted)]">
+        <h2 className="text-xl font-semibold tracking-tight">
           {showCategories ? t("project.categories") : t("home.title")}
         </h2>
       )}
@@ -130,25 +135,28 @@ export function PublicHome() {
       )}
 
       {!showCategories && (
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className={`mt-5 grid gap-5 sm:grid-cols-2${(projects?.length ?? 0) > 4 || projects?.length === 3 ? " lg:grid-cols-3" : ""}`}>
           {projects?.map((p) => (
-            <Link key={p.id} to={path(`/p/${p.slug}`)}>
-              {/* overflow-hidden only when there IS a cover to clip, so a
-                  project without one renders the tile it always did, class
-                  for class. */}
-              <Card className={`h-full transition-transform hover:-translate-y-0.5${p.image_url ? " overflow-hidden" : ""}`}>
-                <CoverImage url={p.image_url} />
-                <CardHeader>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xl">
-                      <EntityIcon icon={p.icon} className="h-5 w-5" />
-                    </span>
-                    <CardTitle className="text-base font-semibold text-[var(--ink)]">{p.name}</CardTitle>
+            <Link
+              key={p.id}
+              to={path(`/p/${p.slug}`)}
+              className="lift group flex h-full flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]"
+            >
+              <CoverImage url={p.image_url} />
+              <span className="flex flex-1 items-start gap-4 p-5 sm:p-6">
+                <IconTile icon={p.icon} name={p.name} color={p.color} size="lg" />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-2">
+                    <span className="text-lg font-semibold group-hover:text-[var(--accent)]">{p.name}</span>
                     {p.private && <PrivateBadge compact />}
-                  </div>
-                </CardHeader>
-                {p.description && <CardContent className="text-sm text-[var(--muted)]">{p.description}</CardContent>}
-              </Card>
+                  </span>
+                  {p.description && <span className="mt-1 block text-[var(--muted)]">{p.description}</span>}
+                </span>
+                <ArrowRight
+                  className="mt-1 h-5 w-5 shrink-0 text-[var(--muted)] transition-transform group-hover:translate-x-1 group-hover:text-[var(--accent)]"
+                  aria-hidden="true"
+                />
+              </span>
             </Link>
           ))}
         </div>
@@ -166,17 +174,17 @@ export function PublicHome() {
       {recent.length > 0 && (
         <section className="mt-12">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 className="text-sm font-medium uppercase tracking-wide text-[var(--muted)]">{t("home.recent")}</h2>
+            <h2 className="text-lg font-semibold tracking-tight">{t("home.recent")}</h2>
             <Link to={path("/changes")} className="text-sm text-[var(--accent)] hover:underline">
               {t("home.allChanges")} →
             </Link>
           </div>
-          <ul className="mt-3 divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+          <ul className="mt-3 divide-y divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
             {recent.map((entry) => (
               <li key={`${entry.project_slug}/${entry.page_slug}/${entry.language}`}>
                 <Link
                   to={path(`/p/${entry.project_slug}/pages/${entry.page_slug}`)}
-                  className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-4 py-3 hover:bg-[var(--surface-2)]"
+                  className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-5 py-3.5 hover:bg-[var(--surface-2)]"
                 >
                   <span className="font-medium">{entry.title}</span>
                   <span className="text-xs text-[var(--muted)]">
@@ -191,6 +199,7 @@ export function PublicHome() {
           </ul>
         </section>
       )}
+      </div>
     </div>
   );
 }
@@ -198,11 +207,11 @@ export function PublicHome() {
 function ReadList({ title, entries }: { title: string; entries: ReadEntry[] }) {
   return (
     <section>
-      <h2 className="text-sm font-medium uppercase tracking-wide text-[var(--muted)]">{title}</h2>
+      <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
       <ul className="mt-3 space-y-1">
         {entries.map((entry) => (
           <li key={entry.path}>
-            <Link to={entry.path} className="group block rounded-lg px-3 py-2 hover:bg-[var(--surface)]">
+            <Link to={entry.path} className="group -mx-3 block rounded-lg px-3 py-2 hover:bg-[var(--surface-2)]">
               <span className="block truncate font-medium group-hover:text-[var(--accent)]">{entry.title}</span>
               <span className="block truncate text-xs text-[var(--muted)]">{entry.context}</span>
             </Link>

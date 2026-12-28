@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { api, type ActivityEntry } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -14,7 +15,7 @@ const SHOWN_PAGES = 8;
  * drafts, proposals and changes made directly in Git -- everything the
  * public changelog leaves out on purpose.
  */
-export function ActivityCard({ onClose }: { onClose: () => void }) {
+export function ActivityCard() {
   const { t, lang } = useI18n();
   const [entries, setEntries] = useState<ActivityEntry[] | null>(null);
   const [limit, setLimit] = useState(PAGE);
@@ -30,15 +31,10 @@ export function ActivityCard({ onClose }: { onClose: () => void }) {
     new Date(iso).toLocaleString(lang === "de" ? "de-DE" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
 
   return (
+    <>
+      <PageHeader title={t("activity.title")} description={t("activity.intro")} />
     <Card className="mb-4">
-      <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle>{t("activity.title")}</CardTitle>
-        <Button variant="ghost" size="sm" onClick={onClose}>
-          {t("common.back")}
-        </Button>
-      </CardHeader>
-      <CardContent>
-        <p className="mb-3 text-sm text-[var(--muted)]">{t("activity.intro")}</p>
+      <CardContent className="pt-5">
         {entries === null && <p className="text-sm text-[var(--muted)]">{t("common.loading")}</p>}
         {entries?.length === 0 && <p className="text-sm text-[var(--muted)]">{t("activity.none")}</p>}
         {entries && entries.length > 0 && (
@@ -101,5 +97,6 @@ export function ActivityCard({ onClose }: { onClose: () => void }) {
         )}
       </CardContent>
     </Card>
+    </>
   );
 }

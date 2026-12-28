@@ -2,8 +2,9 @@
 // Split out of pages/AdminApp.tsx, which keeps the layout and state.
 import { useState } from "react";
 import { toast } from "sonner";
-import { History, Puzzle, Replace, Lock, Trash2 } from "lucide-react";
+import { History, Puzzle, Replace, Lock, Trash2, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Menu, menuItemClass } from "@/components/ui/menu";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, ApiError, type AdminVersions, type Project } from "@/lib/api";
@@ -41,7 +42,7 @@ export function VersionsBar({
   const hasFrozen = Boolean(versions && versions.versions.length > 0);
 
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       {hasFrozen && versions && (
         <>
           <span className="text-sm text-[var(--muted)]">{t("admin.versionViewing")}</span>
@@ -60,21 +61,21 @@ export function VersionsBar({
           </select>
         </>
       )}
-      <Button variant="ghost" size="sm" className={hasFrozen ? "" : "ml-auto"} onClick={onToggle}>
-        <History className="h-3.5 w-3.5" />
-        {t("admin.versions")}
-      </Button>
-      <Button variant="ghost" size="sm" onClick={onToggleSnippets}>
-        <Puzzle className="h-3.5 w-3.5" />
-        {t("snippets.title")}
-      </Button>
-      {onToggleReplace && (
-        <Button variant="ghost" size="sm" onClick={onToggleReplace}>
-          <Replace className="h-3.5 w-3.5" />
-          {t("replace.title")}
-        </Button>
-      )}
-      {open && <span className="sr-only">{t("admin.versionsIntro")}</span>}
+      {/* Now-and-then work on the whole project, out of the way of the
+          writing. */}
+      <Menu label={t("admin.tools")} icon={<Wrench className="h-3.5 w-3.5" aria-hidden="true" />} align="right" variant="ghost">
+        <button type="button" className={menuItemClass} aria-pressed={open} onClick={onToggle}>
+          <History aria-hidden="true" /> {t("admin.versions")}
+        </button>
+        <button type="button" className={menuItemClass} onClick={onToggleSnippets}>
+          <Puzzle aria-hidden="true" /> {t("snippets.title")}
+        </button>
+        {onToggleReplace && (
+          <button type="button" className={menuItemClass} onClick={onToggleReplace}>
+            <Replace aria-hidden="true" /> {t("replace.title")}
+          </button>
+        )}
+      </Menu>
     </div>
   );
 }

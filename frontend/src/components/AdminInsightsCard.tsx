@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { FilePlus2, MessageSquare, Sparkles, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { api, ApiError, type FeedbackComment, type FeedbackSummary, type ReviewDuePage, type SearchGap } from "@/lib/api";
@@ -28,10 +29,8 @@ type Broken = {
  * while writing.
  */
 export function AdminInsightsCard({
-  onClose,
   onCreatePage,
 }: {
-  onClose: () => void;
   /** Starts a new page with this title, in this project when the search
    *  was scoped to one ("" = the one currently selected). */
   onCreatePage: (title: string, projectSlug: string, body?: string) => void;
@@ -116,14 +115,10 @@ export function AdminInsightsCard({
   }
 
   return (
+    <>
+      <PageHeader title={t("insights.title")} />
     <Card className="mb-4">
-      <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle>{t("insights.title")}</CardTitle>
-        <Button variant="ghost" size="sm" onClick={onClose}>
-          {t("common.back")}
-        </Button>
-      </CardHeader>
-      <CardContent className="grid gap-8 lg:grid-cols-2">
+      <CardContent className="grid gap-8 lg:grid-cols-2 pt-5">
         {/* First and full width: of the three, the only one that says what
             is MISSING rather than what is wrong with what exists. */}
         <section className="lg:col-span-2">
@@ -323,5 +318,6 @@ export function AdminInsightsCard({
         </section>
       </CardContent>
     </Card>
+    </>
   );
 }

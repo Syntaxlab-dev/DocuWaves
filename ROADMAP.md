@@ -155,6 +155,17 @@ Effort: **S** up to a day, **M** two to five days, **L** more than a week.
 
 In progress. More than 100 features and 50 improvements, in seven packages.
 
+### A new face, and simpler to use
+
+| | Item | Effort |
+|---|---|---|
+| ✅ | A palette taken from the logo, one set of tones for light and dark, shipped fonts | M |
+| ✅ | Reading view: contents rail, one search, downloads in one menu, a home page with a face | L |
+| ✅ | Admin area with a sidebar: five entries for the daily work, everything else under Settings | L |
+| ✅ | Ctrl+K in the admin area: open any page, area or action by typing | M |
+| ✅ | "New page" from anywhere, with the category made on the spot | M |
+| ✅ | Editor: Save and Publish always in view, properties beside the text, project tools in one menu | M |
+
 ### Package 1: found by people, search engines and programs
 
 | | Item | Effort |
