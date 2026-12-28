@@ -35,7 +35,7 @@ from app.settings import settings
 
 log = logging.getLogger("docuwaves")
 
-KINDS = ("review_requested", "review_decided", "changed", "mentioned", "weekly")
+KINDS = ("review_requested", "review_decided", "changed", "mentioned", "weekly", "token_expiring")
 _CHANGE_EVENTS = ("published", "updated", "unpublished")
 
 _TEXT = {

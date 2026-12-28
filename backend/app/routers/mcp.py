@@ -45,7 +45,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-from app.services import api_tokens_store, content_versions, git_content_repo, mcp_tools
+from app.services import api_tokens_store, content_versions, git_content_repo, maintenance, mcp_tools
 
 log = logging.getLogger("docuwaves")
 
@@ -223,6 +223,8 @@ def _call_tool(params: dict, token: dict) -> dict:
     fault = _schema_fault(tool, arguments)
     if fault is not None:
         return _tool_error(fault)
+    if tool["write"] and maintenance.is_on():
+        return _tool_error(f"{maintenance.message()} Nothing was written. Reading still works; try again later.")
 
     try:
         return _tool_text(tool["handler"](arguments, token))

@@ -1280,3 +1280,95 @@ test("formatted text is pasted as Markdown, and properties go to several pages",
   });
   expect(metas).toEqual([{ tags: ["Trips"], status: "beta" }, { tags: ["Trips"], status: "beta" }]);
 });
+
+test("a private project opens with a password, and a page fits into another site", async ({ page, browser }) => {
+  await signIn(page);
+  await page.evaluate(async () => {
+    const json = { "Content-Type": "application/json" };
+    const post = async (path: string, body: object) =>
+      (await fetch(`/api/admin${path}`, { method: "POST", headers: json, body: JSON.stringify(body) })).json();
+    for (const [name, isPrivate] of [["For customers", true], ["Help pages", false]] as const) {
+      const { id } = await post("/projects", { name, private: isPrivate, acknowledge_public_repo: true });
+      const category = (await post(`/projects/${id}/categories`, { name: "Start" })).id;
+      const page = await post("/pages", {
+        category_id: category, title: "First steps", markdown_content: "## Begin\n\nPress the [button](https://example.org/).",
+      });
+      await fetch(`/api/admin/pages/${page.id}/publish?published=true`, { method: "POST" });
+    }
+  });
+  await page.goto("/admin/content");
+  await page.getByRole("button", { name: "For customers" }).hover();
+  const row = page.locator("div.group").filter({ hasText: "For customers" });
+  await row.getByRole("button", { name: "More", exact: true }).click();
+  await row.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByLabel("Password for readers without an account").fill("only-for-you");
+  await page.getByRole("button", { name: "Set", exact: true }).click();
+  await expect(page.getByText("Password set.")).toBeVisible();
+
+  const reader = await (await browser.newContext({ locale: "en-US" })).newPage();
+  await reader.goto("/p/for-customers/pages/first-steps");
+  await expect(reader.getByRole("heading", { name: "This documentation is protected" })).toBeVisible();
+  expect(await accessibilityProblems(reader)).toEqual([]);
+  await reader.getByLabel("Password").fill("wrong");
+  await reader.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(reader.getByText("That password is not right.")).toBeVisible();
+  await reader.getByLabel("Password").fill("only-for-you");
+  await reader.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(reader.getByRole("heading", { level: 1, name: "First steps" })).toBeVisible();
+
+  // A page of its own, and still without a header after following a link.
+  await reader.goto("/p/help-pages/pages/first-steps?embed=1");
+  await expect(reader.getByRole("heading", { name: "Begin" })).toBeVisible();
+  await expect(reader.getByRole("banner")).toBeHidden();
+  await reader.getByRole("link", { name: "Help pages" }).first().click();
+  await expect(reader).toHaveURL(/\/p\/help-pages$/);
+  await expect(reader.getByRole("banner")).toBeHidden();
+
+  // The help window in somebody's application (any page will do as one).
+  await reader.goto("/help.js");
+  await reader.setContent(
+    '<button data-docuwaves-help="first-steps">How?</button><script src="/help.js" data-project="help-pages"></script>',
+  );
+  await reader.getByRole("button", { name: "How?" }).click();
+  const frame = reader.frameLocator("iframe");
+  await expect(frame.getByRole("heading", { level: 1, name: "First steps" })).toBeVisible();
+  await frame.getByRole("heading", { name: "Begin" }).click();
+  await reader.keyboard.press("Escape");
+  await expect(reader.getByRole("dialog")).toBeHidden();
+  await expect(reader.getByRole("button", { name: "Help", exact: true })).toBeVisible();
+  await reader.context().close();
+});
+
+test("maintenance mode, webhooks and signed-in devices", async ({ page, browser }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await signIn(page);
+  await openSettings(page, "Diagnostics");
+  await expect(page.getByRole("heading", { name: "What to do" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What takes up the space" })).toBeVisible();
+  await page.getByLabel("Note for everybody who edits").fill("Back at noon.");
+  await page.getByRole("button", { name: "Switch on" }).click();
+  await expect(page.getByText("Back at noon.")).toBeVisible();
+  const refused = await page.evaluate(async () =>
+    (await fetch("/api/admin/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: '{"name":"X"}' })).status,
+  );
+  expect(refused).toBe(503);
+  expect(await accessibilityProblems(page)).toEqual([]);
+  await page.getByRole("button", { name: "End it" }).click();
+  await expect(page.getByText("Back at noon.")).toHaveCount(0);
+
+  await openSettings(page, "Webhooks");
+  await expect(page.getByText("No address is set up yet.")).toBeVisible();
+
+  const elsewhere = await (await browser.newContext({ locale: "en-US" })).newPage();
+  await signIn(elsewhere);
+  await openSettings(page, "Account");
+  const devices = page.getByRole("listitem").filter({ hasText: "last active" });
+  await expect(devices.first()).toBeVisible();
+  await page.getByRole("button", { name: "Sign out all others" }).click();
+  await expect(devices).toHaveCount(0);
+  await elsewhere.goto("/admin");
+  await expect(elsewhere.getByLabel("Password")).toBeVisible();
+  await elsewhere.context().close();
+  expect(errors).toEqual([]);
+});

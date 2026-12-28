@@ -254,6 +254,8 @@ _SQLITE_SCHEMA = [
         -- The optional page properties (content_files.page_meta) as JSON,
         -- '' for a page that has none.
         meta TEXT NOT NULL DEFAULT '',
+        -- What the row was read from (content_sync.py).
+        stamp TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         UNIQUE(project_id, version, slug, language)
@@ -353,6 +355,51 @@ _SQLITE_SCHEMA = [
     CREATE TABLE IF NOT EXISTS job_runs (
         name TEXT PRIMARY KEY,
         day TEXT NOT NULL
+    )
+    """,
+    # What was told to other services and whether it arrived
+    # (services/webhooks.py): the last few hundred, without the message.
+    """
+    CREATE TABLE IF NOT EXISTS webhook_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at TEXT NOT NULL,
+        target TEXT NOT NULL,
+        event TEXT NOT NULL,
+        subject TEXT NOT NULL DEFAULT '',
+        ok INTEGER NOT NULL DEFAULT 0,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        answer TEXT NOT NULL DEFAULT ''
+    )
+    """,
+    # A password that opens one private project to readers without an account
+    # (services/project_password.py). Not in _project.yml: that file is
+    # cloned and read by people who are not meant to have it.
+    """
+    CREATE TABLE IF NOT EXISTS project_passwords (
+        project_slug TEXT PRIMARY KEY,
+        password_hash TEXT NOT NULL,
+        changed_at TEXT NOT NULL
+    )
+    """,
+    # How often a page was opened, per day (services/page_views.py). No
+    # address, no account, no time of day.
+    """
+    CREATE TABLE IF NOT EXISTS page_views (
+        project_slug TEXT NOT NULL,
+        page_slug TEXT NOT NULL,
+        language TEXT NOT NULL DEFAULT '',
+        day TEXT NOT NULL,
+        views INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (project_slug, page_slug, language, day)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS page_views_day ON page_views (day)",
+    # Switches of the whole instance that are neither content nor an
+    # environment variable (services/maintenance.py), as JSON.
+    """
+    CREATE TABLE IF NOT EXISTS instance_state (
+        name TEXT PRIMARY KEY,
+        value TEXT NOT NULL
     )
     """,
     # How good a project's content was, day by day (services/quality.py).
@@ -624,6 +671,8 @@ _POSTGRES_SCHEMA = [
         -- The optional page properties (content_files.page_meta) as JSON,
         -- '' for a page that has none.
         meta TEXT NOT NULL DEFAULT '',
+        -- What the row was read from (content_sync.py).
+        stamp TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         UNIQUE(project_id, version, slug, language)
@@ -700,6 +749,51 @@ _POSTGRES_SCHEMA = [
     CREATE TABLE IF NOT EXISTS job_runs (
         name TEXT PRIMARY KEY,
         day TEXT NOT NULL
+    )
+    """,
+    # What was told to other services and whether it arrived
+    # (services/webhooks.py): the last few hundred, without the message.
+    """
+    CREATE TABLE IF NOT EXISTS webhook_log (
+        id SERIAL PRIMARY KEY,
+        at TEXT NOT NULL,
+        target TEXT NOT NULL,
+        event TEXT NOT NULL,
+        subject TEXT NOT NULL DEFAULT '',
+        ok INTEGER NOT NULL DEFAULT 0,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        answer TEXT NOT NULL DEFAULT ''
+    )
+    """,
+    # A password that opens one private project to readers without an account
+    # (services/project_password.py). Not in _project.yml: that file is
+    # cloned and read by people who are not meant to have it.
+    """
+    CREATE TABLE IF NOT EXISTS project_passwords (
+        project_slug TEXT PRIMARY KEY,
+        password_hash TEXT NOT NULL,
+        changed_at TEXT NOT NULL
+    )
+    """,
+    # How often a page was opened, per day (services/page_views.py). No
+    # address, no account, no time of day.
+    """
+    CREATE TABLE IF NOT EXISTS page_views (
+        project_slug TEXT NOT NULL,
+        page_slug TEXT NOT NULL,
+        language TEXT NOT NULL DEFAULT '',
+        day TEXT NOT NULL,
+        views INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (project_slug, page_slug, language, day)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS page_views_day ON page_views (day)",
+    # Switches of the whole instance that are neither content nor an
+    # environment variable (services/maintenance.py), as JSON.
+    """
+    CREATE TABLE IF NOT EXISTS instance_state (
+        name TEXT PRIMARY KEY,
+        value TEXT NOT NULL
     )
     """,
     # How good a project's content was, day by day (services/quality.py).
@@ -913,6 +1007,8 @@ _ADDED_COLUMNS = {
     "pages": {
         "review_status": "TEXT NOT NULL DEFAULT ''",
         "has_pending": "INTEGER NOT NULL DEFAULT 0",
+        # What the row was read from (content_sync.py); '' = read it again.
+        "stamp": "TEXT NOT NULL DEFAULT ''",
     },
     "auth": {
         "role": "TEXT NOT NULL DEFAULT 'admin'",

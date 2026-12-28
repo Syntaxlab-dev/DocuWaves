@@ -29,6 +29,7 @@ import shutil
 from pathlib import Path
 
 from app.services import (
+    advice,
     api_tokens_store,
     content_sync,
     content_versions,
@@ -37,6 +38,8 @@ from app.services import (
     semantic_search,
     git_content_repo,
     preview_links_store,
+    maintenance,
+    storage,
     page_feedback_store,
     site_languages,
     backup,
@@ -199,6 +202,9 @@ def report() -> dict:
         "content": _safe(_content, {"projects": 0, "categories": 0, "pages": 0, "published": 0, "drafts": 0, "versions": {}}),
         "storage": _safe(_storage, {"content_files": 0, "content_bytes": 0, "database_bytes": 0, "disk_total_bytes": 0, "disk_free_bytes": 0}),
         "operations": _safe(_operations, {"api_tokens": 0, "preview_links": 0, "feedback_votes": 0, "last_sync": "", "conflicts": []}),
+        "advice": _safe(lambda: {"list": advice.collect()}, {"list": []})["list"],
+        "usage": _safe(storage.overview, {"projects": [], "biggest": [], "history_bytes": 0, "database_bytes": 0}),
+        "maintenance": _safe(maintenance.status, {"on": False}),
         "repo": _safe(git_content_repo.status, {"configured": False}),
         **_safe(_checks, {"checks": []}),
     }

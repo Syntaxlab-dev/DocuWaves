@@ -63,6 +63,7 @@ from app.services import (
     db,
     git_content_repo,
     page_notes,
+    page_views,
     page_redirects,
     preview_links_store,
     scheduled_publish,
@@ -586,6 +587,7 @@ def _update_page(
     # A scheduled publication too (services/scheduled_publish.py).
     scheduled_publish.repoint_page(project["slug"], current["slug"], slug, version)
     page_notes.move((project["slug"], current["slug"], version), (project["slug"], slug, version))
+    page_views.move(project["slug"], current["slug"], slug)
     # And the old address keeps working for everybody else: a permanent
     # redirect to the new one, in the same commit (services/page_redirects.py).
     paths += page_redirects.record_rename(project["slug"], current["slug"], slug)

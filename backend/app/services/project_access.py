@@ -218,6 +218,7 @@ WRITE_ROUTES: list[tuple[str, re.Pattern, str]] = [
         ("POST", "/projects", "instance"),
         ("PUT", f"/projects/{_ID}", "project_id"),
         ("DELETE", f"/projects/{_ID}", "project_id"),
+        ("PUT", f"/projects/{_ID}/password", "project_id"),
         ("POST", f"/projects/{_ID}/move", "instance"),
         ("POST", f"/projects/{_ID}/categories", "project_id"),
         ("POST", f"/projects/{_ID}/replace", "project_id"),

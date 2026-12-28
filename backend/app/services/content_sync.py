@@ -44,9 +44,11 @@ its versions) in one single pass.
 import json
 import logging
 import threading
+import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
+from app import version as app_version
 from app.services import content_files, content_versions, db, site_languages
 
 log = logging.getLogger("docuwaves")
@@ -150,6 +152,32 @@ def _full_sync() -> None:
     from app.services import semantic_search
 
     semantic_search.schedule()
+
+
+# Raise it when the same file would be indexed differently than before.
+_READER = 1
+# A file changed this recently may change again without its time or size
+# showing it, so its stamp is not trusted yet (the rule Git's index has).
+_SETTLED_AFTER_NS = 2_000_000_000
+
+
+def _stamp(*paths) -> str:
+    """What these files looked like when they were read, "" for "read them
+    again next time". Reading and parsing thousands of pages on every start,
+    and after every save, only to find that nothing changed was most of what
+    a sync did."""
+    now = time.time_ns()
+    parts = [f"{_READER}:{app_version.VERSION}:{app_version.REVISION}"]
+    for path in paths:
+        try:
+            stat = path.stat()
+        except FileNotFoundError:
+            parts.append("-")
+            continue
+        if now - stat.st_mtime_ns < _SETTLED_AFTER_NS:
+            return ""
+        parts.append(f"{stat.st_mtime_ns}:{stat.st_size}")
+    return "|".join(parts)
 
 
 def _placeholder() -> str:
@@ -322,12 +350,12 @@ def _sync_categories_and_pages(conn, project_id: int, project_slug: str) -> None
 
     # -- Pages: one pass across ALL of this project's categories and
     #    versions, see module docstring --
-    existing_pages = {
-        (row[0], row[1], row[2]): row[3]
-        for row in conn.execute(
-            f"SELECT version, slug, language, id FROM pages WHERE project_id={p}", (project_id,)
-        ).fetchall()
-    }
+    page_rows = conn.execute(
+        f"SELECT version, slug, language, id, stamp, category_id FROM pages WHERE project_id={p}", (project_id,)
+    ).fetchall()
+    existing_pages = {(row[0], row[1], row[2]): row[3] for row in page_rows}
+    # id -> (stamp, category): the rows known to match their file.
+    unchanged = {row[3]: (row[4], row[5]) for row in page_rows if row[4]}
     seen_page_ids: set[int] = set()
 
     # A page's slug is unique per PROJECT (its URL is /pages/<slug>, with no
@@ -348,6 +376,17 @@ def _sync_categories_and_pages(conn, project_id: int, project_slug: str) -> None
                 _record_conflict(project_slug, category_slug, claimed[key], slug, language, version)
                 continue
             claimed[key] = category_slug
+
+            # Taken BEFORE reading: a change in between makes the next sync
+            # read the file again rather than never.
+            stamp = _stamp(
+                content_files.page_path(project_slug, category_slug, slug, language, version),
+                content_files.pending_path(project_slug, category_slug, slug, language, version),
+            )
+            known = existing_pages.get(key)
+            if known is not None and stamp and unchanged.get(known) == (stamp, category_id):
+                seen_page_ids.add(known)
+                continue
 
             data = content_files.read_page(project_slug, category_slug, slug, language, version)
             if data is None:
@@ -383,12 +422,14 @@ def _sync_categories_and_pages(conn, project_id: int, project_slug: str) -> None
                     # claims the page changed.
                     f"UPDATE pages SET title={p}, markdown_content={p}, sort_order={p}, published={p}, "
                     f"category_id={p}, reviewed_by={p}, reviewed_at={p}, review_status={p}, has_pending={p}, meta={p}, "
+                    f"stamp={p}, "
                     f"updated_at = CASE WHEN title <> {p} OR markdown_content <> {p} "
                     f"OR sort_order <> {p} OR published <> {p} OR category_id <> {p} "
                     f"THEN {p} ELSE updated_at END WHERE id={p}",
                     (
                         data["title"], data["markdown_content"], data["order"], published_value, category_id,
                         data["reviewed_by"], data["reviewed_at"], review_status, has_pending, meta,
+                        stamp,
                         data["title"], data["markdown_content"], data["order"], published_value, category_id,
                         datetime.now(timezone.utc).isoformat(),
                         page_id,
@@ -397,13 +438,13 @@ def _sync_categories_and_pages(conn, project_id: int, project_slug: str) -> None
             else:
                 columns = (
                     "project_id, category_id, title, slug, language, version, markdown_content, sort_order, "
-                    "published, reviewed_by, reviewed_at, review_status, has_pending, meta, created_at, updated_at"
+                    "published, reviewed_by, reviewed_at, review_status, has_pending, meta, stamp, created_at, updated_at"
                 )
                 now = datetime.now(timezone.utc).isoformat()
                 params = (
                     project_id, category_id, data["title"], slug, language, version, data["markdown_content"],
                     data["order"], published_value, data["reviewed_by"], data["reviewed_at"], review_status, has_pending,
-                    meta, now, now,
+                    meta, stamp, now, now,
                 )
                 placeholders = ",".join([p] * len(params))
                 if db.is_postgres():

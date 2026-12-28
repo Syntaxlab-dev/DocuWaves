@@ -95,7 +95,7 @@ class Revalidation:
 def _revalidates(path: str) -> bool:
     if path.startswith("/api/"):
         return path.startswith("/api/public/")
-    return path not in ("/health", "/metrics")
+    return path not in ("/health", "/ready", "/metrics")
 
 
 async def _not_modified(send, headers: MutableHeaders) -> None:

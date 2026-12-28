@@ -12,10 +12,14 @@ about the instance itself, newest first:
   passwords and two-factor sign-ins reset
 - API tokens created and revoked
 - branding saved and branding images uploaded
-- the [export](/p/docuwaves/pages/backups-and-updates) downloaded
+- the [export](/p/docuwaves/pages/backups-and-updates) or this log downloaded
+- a private project's password set or removed
+- [maintenance mode](/p/docuwaves/pages/diagnostics#maintenance-mode) switched
+  on and off, and webhooks tested
 
 Each entry says when, who, from which address, what, and to what. Only
-administrators can read it.
+administrators can read it. **As CSV** downloads all of it for a spreadsheet or
+an archive.
 
 ## Why page changes are not in it
 

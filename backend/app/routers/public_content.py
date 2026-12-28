@@ -33,12 +33,16 @@ from app.services import (
     content_assets,
     doc_chat,
     content_versions,
+    export_single,
     glossary,
     image_sizes,
+    login_throttle,
     page_feedback_store,
+    page_views,
     pages_store,
     preview_links_store,
     project_export,
+    project_password,
     projects_store,
     site_branding,
     site_languages,
@@ -48,8 +52,10 @@ from app.services import (
     site_search,
     snippets,
     visibility,
+    webhooks,
 )
 from app.services.client_address import client_address
+from app.services.same_origin import is_same_origin
 from app.settings import settings
 
 router = APIRouter(prefix="/api/public", tags=["public"])
@@ -76,6 +82,8 @@ def _visible_project(project_slug: str, language: str, request: Request | None) 
     services/visibility.py: a stranger must not even learn it exists)."""
     project = projects_store.get_project_by_slug(project_slug, language)
     if not visibility.can_see(project, request):
+        if project is not None and project_password.is_set(project_slug):
+            raise HTTPException(status_code=401, detail="project_password_required")
         raise HTTPException(status_code=404, detail="Project not found.")
     return project
 
@@ -113,6 +121,65 @@ def _versions_payload(project_slug: str, selected: str, available: list[str] | N
         "frozen": document["versions"],
         "available": available,
     }
+
+
+class ProjectPasswordIn(BaseModel):
+    password: str = Field(max_length=200)
+
+
+@router.post(
+    "/projects/{project_slug}/open",
+    summary="Open a private project with its password",
+    description="For a private project that has one (services/project_password.py). The session cookie remembers "
+    "it until the password changes. 403 for a wrong password, 429 after too many; 404 for every project that "
+    "has no password, whether it exists or not.",
+)
+def public_open_project(project_slug: str, body: ProjectPasswordIn, request: Request):
+    if not is_same_origin(request):
+        raise HTTPException(status_code=403, detail="cross_site_request")
+    if not project_password.is_set(project_slug):
+        raise HTTPException(status_code=404, detail="Project not found.")
+    # Counted like a sign-in (services/login_throttle.py), against a name no
+    # account can have.
+    address, name = client_address(request), f"(project) {project_slug}"
+    wait = login_throttle.retry_after(address, name)
+    if wait:
+        raise HTTPException(status_code=429, detail="too_many_attempts", headers={"Retry-After": str(wait)})
+    if not project_password.open_with(project_slug, body.password, request):
+        login_throttle.record_failure(address, name)
+        raise HTTPException(status_code=403, detail="wrong_password")
+    login_throttle.record_success(name)
+    return {"ok": True}
+
+
+class PageViewIn(BaseModel):
+    project: str = Field(max_length=200)
+    page: str = Field(max_length=200)
+    language: str = Field(default="", max_length=20)
+
+
+@router.post(
+    "/page-view",
+    summary="Count that a page was opened",
+    description="One number per page, language and day; never who (services/page_views.py). Counts nothing "
+    "unless PAGE_VIEWS=on, for signed-in accounts, private projects, or a browser that asks not to be tracked.",
+)
+def public_page_view(body: PageViewIn, request: Request):
+    if not page_views.is_enabled() or visibility.signed_in(request):
+        return {"counted": False}
+    if request.headers.get("dnt") == "1" or request.headers.get("sec-gpc") == "1":
+        return {"counted": False}
+    project = projects_store.get_project_by_slug(body.project)
+    if project is None or project.get("private") or page_views.rate_limited(_client_key(request)):
+        return {"counted": False}
+    language = _language(body.language or None)
+    page = pages_store.resolve_page(
+        project["id"], body.page, language, published_only=True, version=content_versions.default_version(body.project)
+    )
+    if page is None:
+        return {"counted": False}
+    page_views.record(project["slug"], page["slug"], page["language"])
+    return {"counted": True}
 
 
 @router.get("/projects")
@@ -302,15 +369,19 @@ def public_glossary(
 _EXPORTS = {
     "epub": (project_export.epub, "application/epub+zip", ".epub"),
     "markdown": (project_export.markdown_zip, "application/zip", "-markdown.zip"),
+    "word": (
+        export_single.word_file, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx",
+    ),
+    "html": (export_single.html_file, "text/html; charset=utf-8", ".html"),
 }
 
 
 @router.get(
     "/projects/{project_slug}/export/{kind}",
-    summary="A whole project as an EPUB or as a zip of Markdown files",
+    summary="A whole project as EPUB, Word, one HTML file or a zip of Markdown files",
     description="What the print view holds -- every published page of one version, in the reader's language, "
     "in the sidebar's order, snippets filled in -- as a file to take away: `epub` for an e-reader, `markdown` "
-    "for another tool (services/project_export.py).",
+    "for another tool, `word` and `html` as one file (services/export_single.py).",
 )
 def public_export_project(
     request: Request,
@@ -580,7 +651,8 @@ def public_search(
     language = _language(lang)
     include_private = visibility.signed_in(request)
     return site_search.run(
-        q, language, project_id, resolved, include_private, offset=offset, finished=record,
+        # Inside a private project that got this far, its own pages.
+        q, language, project_id, resolved, include_private or private_scope, offset=offset, finished=record,
         # Not for a signed-in account or a private project -- see
         # services/search_gaps.py.
         count_for=None if include_private or private_scope else (project or "", _client_key(request)),
@@ -629,7 +701,9 @@ def public_index(
         if not visibility.can_see(row, request):
             raise HTTPException(status_code=404, detail="Project not found.")
         project_id, resolved = row["id"], _version(project, version)
-    return {"pages": page_relations.index(_language(lang), project_id, resolved, visibility.signed_in(request))}
+    return {"pages": page_relations.index(
+        _language(lang), project_id, resolved, project_id is not None or visibility.signed_in(request)
+    )}
 
 
 @router.get(
@@ -690,6 +764,8 @@ def public_get_site():
         "chat": doc_chat.public_status(),
         "sign_in": bool(visibility.private_project_ids()) or demo.is_enabled(),
         "demo": demo.public_status(),
+        # So that a page sends nothing at all where nothing is counted.
+        "page_views": page_views.is_enabled(),
     }
 
 
@@ -807,6 +883,8 @@ def public_feedback(body: FeedbackIn, request: Request):
     # answer stops being their own. The id and key are what lets this
     # browser add its note to this vote, and only to this one.
     if not settings.feedback_comments:
+        if not body.helpful:
+            webhooks.notify_feedback(page, project, False, "")
         return {"recorded": True}
     return {"recorded": True, "id": vote_id, "key": page_feedback_store.comment_key(vote_id)}
 
@@ -825,6 +903,13 @@ def public_feedback_comment(body: FeedbackCommentIn, request: Request):
         raise HTTPException(status_code=429, detail="Too many votes just now. Try again in a minute.")
     if not page_feedback_store.add_comment(body.id, body.key, body.comment):
         raise HTTPException(status_code=409, detail="This note cannot be added (any more).")
+    vote = page_feedback_store.vote(body.id)
+    project = projects_store.get_project_by_slug(vote["project_slug"], vote["language"]) if vote else None
+    page = project and pages_store.resolve_page(
+        project["id"], vote["page_slug"], vote["language"], published_only=True, version=vote["version"]
+    )
+    if page:
+        webhooks.notify_feedback(page, project, bool(vote["helpful"]), vote["comment"])
     return {"recorded": True}
 
 

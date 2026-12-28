@@ -91,6 +91,13 @@ deleting an account also ends that account's sessions — the middleware had
 already stopped them, but being returned to the login screen beats clicking
 around an interface that has quietly started refusing everything.
 
+## Where you are signed in
+
+**Account** lists the browsers your account is signed in with: which browser
+and system, from which address, and when it was last used. **Sign out** ends
+one of them on its next request, **Sign out all others** leaves only the one
+in front of you. Everybody sees only their own.
+
 ## Locking yourself out
 
 Two things are refused, always:

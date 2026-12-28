@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { ApiError, api, type NavCategory, type NavPage, type ProjectNav } from "@/lib/api";
+import { ApiError, api, type NavCategory, type NavPage, type ProjectNav, wantsPassword } from "@/lib/api";
 
 /** "notfound" is kept apart from "failed" on purpose: an unknown slug is a
  *  404 view with a way back, a network/server failure is an error message --
  *  telling a reader their URL is wrong when the server merely fell over
- *  would send them looking for a mistake they didn't make. */
-export type NavStatus = "loading" | "ready" | "notfound" | "failed";
+ *  would send them looking for a mistake they didn't make. "locked" is a
+ *  private project that opens with a password. */
+export type NavStatus = "loading" | "ready" | "notfound" | "locked" | "failed";
 
 /* The tree last loaded for each project, language and version. Going from a
  * category to one of its pages mounts another view, and starting from
@@ -48,12 +49,13 @@ export function useProjectNav(
       })
       .catch((error) => {
         if (!current) return;
-        const gone = error instanceof ApiError && error.status === 404;
+        const locked = wantsPassword(error);
+        const gone = locked || (error instanceof ApiError && error.status === 404);
         if (gone) lastNav.delete(key);
         // Offline or a server hiccup: the tree from a moment ago is still
         // the best one there is.
         else if (known) return;
-        setStatus(gone ? "notfound" : "failed");
+        setStatus(locked ? "locked" : gone ? "notfound" : "failed");
       });
     // A reader clicking through the sidebar changes projectSlug faster than
     // a slow response arrives; without this the older response would land

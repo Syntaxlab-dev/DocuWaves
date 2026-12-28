@@ -3,11 +3,12 @@ import { IconTile } from "@/components/IconTile";
 import { Button } from "@/components/ui/button";
 import { Menu, menuItemClass } from "@/components/ui/menu";
 import { Link, useParams } from "react-router-dom";
-import { BookA, BookOpen, CloudDownload, Download, FileArchive, Printer, Sparkles } from "lucide-react";
+import { BookA, BookOpen, CloudDownload, Download, FileArchive, FileCode2, FileText, Printer, Sparkles } from "lucide-react";
 import { offlineAvailable, saveForOffline, savedAt } from "@/lib/offline";
 import { CategoryTiles } from "@/components/CategoryTiles";
 import { DocsShell } from "@/components/DocsShell";
 import { NotFound } from "@/components/NotFound";
+import { ProjectPassword } from "@/components/ProjectPassword";
 import { PrivateBadge } from "@/components/PrivateBadge";
 import { api } from "@/lib/api";
 import { useGlossary } from "@/lib/glossary";
@@ -53,6 +54,7 @@ export function PublicProject() {
 
   useDocumentTitle(nav?.project.name);
 
+  if (status === "locked") return <ProjectPassword projectSlug={projectSlug ?? ""} />;
   if (status === "notfound") return <NotFound />;
   if (status === "failed") return <p className="mx-auto max-w-5xl px-4 py-8 text-[var(--muted)]">{t("common.error")}</p>;
   if (!nav) return <DocsShell nav={null} wide loading />;
@@ -107,6 +109,22 @@ export function PublicProject() {
                 className={menuItemClass}
               >
                 <FileArchive aria-hidden="true" /> {t("book.markdown")}
+              </a>
+              <a
+                href={api.publicProjectExportUrl(nav.project.slug, "word", lang, version)}
+                title={t("book.wordHint")}
+                download
+                className={menuItemClass}
+              >
+                <FileText aria-hidden="true" /> {t("book.word")}
+              </a>
+              <a
+                href={api.publicProjectExportUrl(nav.project.slug, "html", lang, version)}
+                title={t("book.htmlHint")}
+                download
+                className={menuItemClass}
+              >
+                <FileCode2 aria-hidden="true" /> {t("book.html")}
               </a>
               {/* Only with a service worker in control (public/sw.js):
                   without one there is nowhere to keep the pages. */}

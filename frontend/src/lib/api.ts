@@ -11,6 +11,9 @@ export interface Project {
   id: number;
   /** Only signed-in accounts see it (backend services/visibility.py). */
   private: boolean;
+  /** In the admin area: it also opens with a password (backend
+   *  services/project_password.py). */
+  has_password?: boolean;
   /** Nothing goes live without a second person's approval (backend
    *  services/page_review.py). */
   review_required?: boolean;
@@ -563,10 +566,63 @@ export interface AuthStatus {
   username: string | null;
   /** null while signed out. */
   role: Role | null;
+  /** Everything can be read and nothing changed (backend
+   *  services/maintenance.py). Only for signed-in accounts. */
+  maintenance?: Maintenance | null;
   /** Exceptions to `role` per project, {project slug: role} (backend
    *  services/project_access.py). Only viewer and editor accounts have any. */
   project_roles?: Record<string, ProjectRole>;
 }
+
+export type Maintenance = { on: boolean; note: string; by: string; since: string };
+
+/** One browser this account is signed in with (backend
+ *  services/session_registry_store.py). `id` is a handle, not the session. */
+export type OwnSession = {
+  id: string;
+  created_at: string;
+  last_seen_at: string;
+  address: string;
+  user_agent: string;
+  current: boolean;
+};
+
+/** backend services/webhooks.py: the addresses by host, never in full. */
+export type Webhooks = {
+  targets: { host: string; format: string; events: string[]; projects: string[] }[];
+  deliveries: {
+    id: number;
+    at: string;
+    target: string;
+    event: string;
+    subject: string;
+    state: "ok" | "waiting" | "failed";
+    attempts: number;
+    answer: string;
+  }[];
+};
+
+/** backend services/page_views.py. `before` is the period before this one. */
+export type PageViews = {
+  enabled: boolean;
+  pages: { project_slug: string; page_slug: string; title: string; views: number; before: number }[];
+  days: { day: string; views: number }[];
+};
+
+/** A finding with a next step (backend services/advice.py). */
+export type Advice = {
+  id: string;
+  severity: "error" | "warning" | "hint";
+  values: { n?: number; name?: string; free?: number };
+};
+
+/** Where the space goes (backend services/storage.py). */
+export type StorageUsage = {
+  projects: { slug: string; name: string; text_bytes: number; file_bytes: number; files: number }[];
+  biggest: { path: string; bytes: number }[];
+  history_bytes: number;
+  database_bytes: number;
+};
 
 /** What a bulk action on pages does (backend routers/admin_content.py). */
 /** Search and replace across a project (backend services/search_replace.py). */
@@ -763,6 +819,8 @@ export interface SitePdf {
 }
 
 export interface SiteBranding {
+  /** Opened pages are counted here (PAGE_VIEWS). */
+  page_views?: boolean;
   /** The CONTENT languages this instance is configured for, in order, the
    *  first being the default. Empty = single-language: no URL prefix, no
    *  switcher, no per-language fields anywhere in the admin UI. This is not
@@ -876,6 +934,8 @@ export interface Diagnostics {
     error?: string;
   };
   repo: ContentRepoStatus;
+  advice?: Advice[];
+  usage?: StorageUsage;
   /** `skipped` = not applicable here (the remote check on a local-only
    *  instance), which is not the same as passing and not the same as
    *  failing. */
@@ -949,6 +1009,9 @@ export interface ApiToken {
   last_used_at: string;
   /** The one project a sync token may update; "" otherwise. */
   project?: string;
+  /** Whole days until it stops working, negative when it has; null for one
+   *  that never expires. */
+  days_left?: number | null;
 }
 
 /** The create response, and the ONE moment the token value exists outside
@@ -1089,6 +1152,12 @@ class ApiError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+/** The API's answer for a private project that opens with a password
+ *  (backend services/project_password.py). */
+export function wantsPassword(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401 && error.message === "project_password_required";
 }
 
 export type FeedbackSummary = {
@@ -1555,6 +1624,33 @@ export const api = {
     }),
   adminCancelPageSchedule: (pageId: number) =>
     request<{ cancelled: boolean }>(`/api/admin/pages/${pageId}/schedule`, { method: "DELETE" }),
+  adminLogCsvUrl: () => "/api/admin/log.csv",
+  adminMaintenance: (on: boolean, note: string) =>
+    request<Maintenance>("/api/admin/maintenance", { method: "PUT", body: JSON.stringify({ on, note }) }),
+  adminWebhooks: () => request<Webhooks>("/api/admin/webhooks"),
+  adminTestWebhook: (index: number) =>
+    request<{ ok: boolean; answer: string }>(`/api/admin/webhooks/${index}/test`, { method: "POST" }),
+  adminPageViews: (days: number) => request<PageViews>(`/api/admin/page-views?days=${days}`),
+  adminSetProjectPassword: (id: number, password: string) =>
+    request<{ has_password: boolean }>(`/api/admin/projects/${id}/password`, {
+      method: "PUT",
+      body: JSON.stringify({ password }),
+    }),
+  ownSessions: () => request<{ sessions: OwnSession[] }>("/api/auth/sessions"),
+  /** `id` "others" ends all but this one. */
+  endOwnSession: (id: string) =>
+    request<{ sessions: OwnSession[] }>(`/api/auth/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  publicOpenProject: (slug: string, password: string) =>
+    request<{ ok: boolean }>(`/api/public/projects/${encodeURIComponent(slug)}/open`, {
+      method: "POST",
+      body: JSON.stringify({ password }),
+    }),
+  publicPageView: (project: string, page: string, language: string) =>
+    request<{ counted: boolean }>("/api/public/page-view", {
+      method: "POST",
+      keepalive: true,
+      body: JSON.stringify({ project, page, language }),
+    }),
   adminLog: (limit = 100, before?: number) =>
     request<{ entries: AdminLogEntry[] }>(`/api/admin/log?limit=${limit}${before ? `&before=${before}` : ""}`),
   /** Pages by title for the command palette, drafts included. */
@@ -1851,7 +1947,7 @@ export const api = {
   adminWriteGlossary: (data: { project: string; version: string; text: string }) =>
     request<{ ok: boolean }>("/api/admin/glossary", { method: "PUT", body: JSON.stringify(data) }),
   /** A download link, not a fetch: the browser saves the file itself. */
-  publicProjectExportUrl: (projectSlug: string, kind: "epub" | "markdown", lang?: string, version?: string) => {
+  publicProjectExportUrl: (projectSlug: string, kind: "epub" | "markdown" | "word" | "html", lang?: string, version?: string) => {
     const params = new URLSearchParams();
     if (lang) params.set("lang", lang);
     if (version) params.set("version", version);

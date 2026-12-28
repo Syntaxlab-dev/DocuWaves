@@ -20,8 +20,10 @@ The `dwt_` prefix is not decoration. A value starting with it is recognisable as
 
 | | `read` | `write` |
 |---|---|---|
-| `list_projects`, `list_pages`, `read_page`, `search`, `page_history` | yes | yes |
-| `create_project`, `create_page`, `update_page`, `translate_page`, `move_page`, `create_category`, `request_approval`, `create_preview_link` | **no** | yes |
+| `list_projects`, `list_pages`, `read_page`, `search`, `page_history`, `quality_report`, `list_glossary`, `list_tags` | yes | yes |
+| `create_project`, `create_page`, `update_page`, `translate_page`, `move_page`, `create_category`, `request_approval`, `create_preview_link`, `set_page_tags`, `add_glossary_term` | **no** | yes |
+
+The same tokens and scopes work for the [REST API](/p/docuwaves/pages/the-rest-api), whose routes are these tools under an address.
 
 `write` implies `read`. There is no write-only token, because every write tool has to look the existing content up first — which project, which category, which page — and a scope that forbade that would describe a token that cannot be used.
 
@@ -41,6 +43,8 @@ A `read` token calling a write tool gets an explicit refusal naming the scope it
 Optional. A date, not a timestamp, because a date is what you pick in the form — and "it stops working some time during the day I typed" would be a surprise. A token set to expire on 2026-09-01 works for all of 2026-09-01.
 
 Leave it empty for a token that never expires. A value that is not a parseable date counts as **expired**, not as never-expiring: the only way the column holds something else is a hand-edited database, and the safe reading of a broken expiry is that the token is done.
+
+In the last two weeks a token carries a note with the days left, **Diagnostics** names it, and administrators who [asked for it](/p/docuwaves/pages/e-mail-notifications) get an e-mail 14, 3 and 1 days before.
 
 ## Revoking
 
@@ -68,7 +72,7 @@ An instance is capped at 50 live tokens. More than that is a sign nobody is revo
 
 It is scoped to documentation. It cannot delete anything, cannot touch branding, cannot create another token, and cannot reach the rest of the admin API. But within that, it is real write access to what your readers see.
 
-**A token is not an account.** It has no [role](/p/docuwaves/pages/accounts-and-roles), it cannot be given one, and its two scopes describe documentation rather than the admin API — a `read` token that could reach `/api/admin/*` would be able to delete a project, which is exactly the authority this arrangement withholds. The rule runs the other way too: a browser session is refused at `/api/mcp`, because every answer there depends on the caller's scope and a session has none.
+**A token is not an account.** It has no [role](/p/docuwaves/pages/accounts-and-roles), it cannot be given one, and its two scopes describe documentation rather than the admin API — a `read` token that could reach `/api/admin/*` would be able to delete a project, which is exactly the authority this arrangement withholds. The rule runs the other way too: a browser session is refused at `/api/mcp` and `/api/v1`, because every answer there depends on the caller's scope and a session has none.
 
 - Hand a write token to an assistant you are actually supervising, and **read the commits it produces**. They are attributed — see [What an assistant can and cannot do](/p/docuwaves/pages/what-an-assistant-can-and-cannot-do).
 - Give it an **expiry date**. A token for one documentation sprint should stop working when the sprint ends.

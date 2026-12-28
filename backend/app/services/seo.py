@@ -646,7 +646,7 @@ def page_redirect(full_path: str) -> str | None:
 
 # First segments the app itself answers (frontend/src/App.tsx). An operator's
 # own redirect (services/site_redirects.py) never takes one of them over.
-_APP_PATHS = {"admin", "api", "assets", "search", "changes", "tags", "a-z", "login", "preview"}
+_APP_PATHS = {"admin", "api", "assets", "search", "changes", "tags", "a-z", "login", "preview", "health", "ready"}
 
 
 def is_unclaimed(full_path: str) -> bool:

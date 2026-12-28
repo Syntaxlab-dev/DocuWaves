@@ -25,8 +25,8 @@ from datetime import datetime, timezone
 import tempfile
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
@@ -59,6 +59,8 @@ from app.services import (
     mentions,
     page_moves,
     page_notes,
+    page_views,
+    project_password,
     page_templates,
     pages_store,
     preview_links_store,
@@ -500,7 +502,33 @@ def _refuse_private_on_public_repo(body: "ProjectIn", currently_private: bool = 
 
 @router.get("/projects")
 def admin_list_projects():
-    return {"projects": projects_store.list_projects()}
+    protected = project_password.protected_slugs()
+    return {"projects": [{**p, "has_password": p["slug"] in protected} for p in projects_store.list_projects()]}
+
+
+class ProjectPasswordIn(BaseModel):
+    password: str = Field(default="", max_length=200)
+
+
+@router.put(
+    "/projects/{project_id}/password",
+    summary="A password that opens this private project to readers without an account",
+    description="Empty removes it. Changing it closes the project again for everybody who came in with the old "
+    "one (services/project_password.py). Never returned, only whether there is one.",
+)
+def admin_set_project_password(project_id: int, body: ProjectPasswordIn, request: Request):
+    project = projects_store.get_project(project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    if body.password and not project.get("private"):
+        raise HTTPException(status_code=409, detail="Only a private project can have a password.")
+    if body.password and len(body.password) < project_password.MIN_LENGTH:
+        raise HTTPException(
+            status_code=400, detail=f"A password needs at least {project_password.MIN_LENGTH} characters."
+        )
+    project_password.set_password(project["slug"], body.password)
+    admin_log.record(request, "project.password", project["slug"], "set" if body.password else "removed")
+    return {"has_password": bool(body.password)}
 
 
 @router.post("/projects")
@@ -546,6 +574,8 @@ def admin_update_project(project_id: int, body: ProjectIn, request: Request):
     project_access.rename_project(project["slug"], updated["slug"] if updated else slug)
     quality.rename_project(project["slug"], updated["slug"] if updated else slug)
     page_notes.rename_project(project["slug"], updated["slug"] if updated else slug)
+    page_views.rename_project(project["slug"], updated["slug"] if updated else slug)
+    project_password.rename_project(project["slug"], updated["slug"] if updated else slug)
     # `id` too: renaming moves the file, and the reindex that follows keys
     # rows by slug -- so the row this call started from is gone and the
     # caller's id is stale. The page endpoint already answers this way; a
@@ -578,6 +608,8 @@ def admin_delete_project(project_id: int, request: Request):
     project_access.forget_project(project["slug"])
     quality.forget_project(project["slug"])
     page_notes.forget_project(project["slug"])
+    page_views.forget_project(project["slug"])
+    project_password.forget_project(project["slug"])
     return {"ok": True}
 
 
@@ -2468,6 +2500,32 @@ def admin_export_static(request: Request):
 )
 def admin_log_entries(limit: int = 100, before: int | None = None):
     return {"entries": admin_log.entries(limit, before)}
+
+
+@router.get(
+    "/log.csv",
+    summary="The whole log as a CSV file",
+    description="Every entry kept, oldest first, for an audit or a spreadsheet.",
+)
+def admin_log_csv(request: Request):
+    data = admin_log.as_csv()
+    admin_log.record(request, "log.download")
+    return Response(
+        data, media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="docuwaves-log.csv"', "Cache-Control": "no-store"},
+    )
+
+
+@router.get(
+    "/page-views",
+    summary="The most opened pages, and how often per day",
+    description="Counted without address, account or cookie (services/page_views.py). `enabled` false unless "
+    "PAGE_VIEWS=on.",
+)
+def admin_page_views(days: int = Query(default=30, ge=7, le=180)):
+    if not page_views.is_enabled():
+        return {"enabled": False, "pages": [], "days": []}
+    return {"enabled": True, "pages": page_views.top(days), "days": page_views.by_day(days)}
 
 
 @router.get("/feedback", summary="Pages readers voted on, worst ratio first")

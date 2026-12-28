@@ -4,18 +4,11 @@ import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { api, type Diagnostics, type ExportSummary } from "@/lib/api";
+import { humanBytes } from "@/lib/bytes";
 import { useI18n } from "@/lib/i18n";
-
-/** Bytes as a person reads them. Binary units, because that is what a disk
- *  and a container report; one decimal place, because the difference between
- *  4 MB and 4.3 MB is the only precision anyone acts on here. */
-function humanBytes(bytes: number, locale: string): string {
-  if (!bytes) return "0 B";
-  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
-  const exponent = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
-  const value = bytes / 1024 ** exponent;
-  return `${value.toLocaleString(locale, { maximumFractionDigits: exponent === 0 ? 0 : 1 })} ${units[exponent]}`;
-}
+import { Advice } from "@/components/Advice";
+import { MaintenanceSwitch } from "@/components/Maintenance";
+import { StorageOverview } from "@/components/StorageOverview";
 
 /** The check ids the backend can send, mapped to their labels.
  *
@@ -58,8 +51,8 @@ function Section({ title, children }: { title: string; children: React.ReactNode
  * questions somebody asks either just before or just after wishing they had
  * a backup.
  *
- * Everything here is read-only except that one download. There is
- * deliberately no "repair" button: every failure this page can show is one
+ * Everything here is read-only except that download and the maintenance
+ * switch. There is deliberately no "repair" button: every failure this page can show is one
  * an operator fixes in their deployment, and a button that claimed to fix a
  * full disk or an unreachable remote from inside the container would be
  * lying about what it can reach.
@@ -100,7 +93,8 @@ export function AdminDiagnosticsCard() {
         {!report ? (
           <p className="text-sm text-[var(--muted)]">{loading ? t("common.loading") : t("common.error")}</p>
         ) : (
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-5">
+            {report.advice && <Advice entries={report.advice} />}
             {/* The checks first: they are the only lines on this page that
                 can say something is wrong, and burying them under counts
                 would make the page something to read rather than to look
@@ -241,7 +235,11 @@ export function AdminDiagnosticsCard() {
               </Section>
             </div>
 
-            {/* The one action on this page. Placed under the numbers because
+            {report.usage && <StorageOverview usage={report.usage} />}
+
+            <MaintenanceSwitch />
+
+            {/* The download. Placed under the numbers because
                 the numbers are what tell an operator how big it will be. */}
             <div className="rounded-lg border border-[var(--border)] px-3 py-2">
               <div className="text-sm font-medium">{t("diag.exportTitle")}</div>

@@ -8,6 +8,10 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { AdminInsightsCard } from "@/components/AdminInsightsCard";
 import { AdminDiagnosticsCard } from "@/components/AdminDiagnosticsCard";
+import { MaintenanceNotice } from "@/components/Maintenance";
+import { PageViewsCard } from "@/components/PageViewsCard";
+import { SessionsCard } from "@/components/SessionsCard";
+import { WebhooksCard } from "@/components/WebhooksCard";
 import { UpdateNotice } from "@/components/UpdateNotice";
 import { AdminUsersCard } from "@/components/AdminUsersCard";
 import { ActivityCard } from "@/components/ActivityCard";
@@ -550,12 +554,14 @@ function AdminShell() {
 
         <main className="min-w-0 flex-1">
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
+        <MaintenanceNotice />
         {isAdmin && <UpdateNotice />}
         {showAccount && (
           <>
             <PageHeader title={t("admin.account")} description={t("settings.account")} />
             <AccountCard />
             <TwoFactorCard />
+            <SessionsCard />
             <NotificationsCard />
             <CalendarCard />
           </>
@@ -568,8 +574,10 @@ function AdminShell() {
         {showInsights && (
           <AdminInsightsCard onCreatePage={startPageFromGap} />
         )}
+        {showInsights && <PageViewsCard />}
         {showInsights && <SearchStatsCard />}
         {panel === "quality" && <QualityCard onOpenPage={openReview} />}
+        {panel === "webhooks" && <WebhooksCard />}
         {panel === "trash" && <TrashCard onRestored={openReview} />}
         {panel === "search-settings" && <SearchSettingsCard />}
         {showDiagnostics && <AdminDiagnosticsCard />}

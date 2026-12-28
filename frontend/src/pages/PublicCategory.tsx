@@ -4,6 +4,7 @@ import { IconTile } from "@/components/IconTile";
 import { Link, useParams } from "react-router-dom";
 import { ChevronRight, FileText, Printer } from "lucide-react";
 import { DocsShell } from "@/components/DocsShell";
+import { ProjectPassword } from "@/components/ProjectPassword";
 import { NotFound } from "@/components/NotFound";
 import { categoryAncestors, subcategories, useProjectNav, visibleCategories } from "@/lib/nav";
 import { CategoryTiles } from "@/components/CategoryTiles";
@@ -52,6 +53,7 @@ export function PublicCategory() {
 
   useDocumentTitle(category?.name);
 
+  if (status === "locked") return <ProjectPassword projectSlug={projectSlug ?? ""} />;
   if (status === "notfound") return <NotFound />;
   if (status === "failed") return <p className="mx-auto max-w-5xl px-4 py-8 text-[var(--muted)]">{t("common.error")}</p>;
   if (!nav) return <DocsShell nav={null} wide loading />;

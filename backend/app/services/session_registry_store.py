@@ -3,6 +3,7 @@ session -- lets a login be revoked (logout) even though the cookie's own
 signature stays valid until it expires. Same pattern as CachePanel's own
 session_registry_store.py."""
 
+import hashlib
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -83,6 +84,48 @@ def sessions_for(username: str) -> list[dict]:
             (username,),
         ).fetchall()
     return [{"created_at": row[0], "last_seen_at": row[1]} for row in rows]
+
+
+def _handle(session_id: str) -> str:
+    """What a session is called outside this module. Its id is half of what
+    signs somebody in (the cookie's signature is the other), so the id itself
+    is never sent anywhere."""
+    return hashlib.sha256(session_id.encode()).hexdigest()[:16]
+
+
+def own_sessions(username: str, current: str) -> list[dict]:
+    """One account's sessions for that account's own eyes: with address and
+    browser, so a device can be told from another."""
+    placeholder = "%s" if db.is_postgres() else "?"
+    with db.get_connection() as conn:
+        rows = conn.execute(
+            "SELECT session_id, created_at, last_seen_at, client_ip, user_agent FROM sessions "
+            f"WHERE username = {placeholder} ORDER BY last_seen_at DESC",
+            (username,),
+        ).fetchall()
+    return [
+        {
+            "id": _handle(row[0]), "created_at": row[1], "last_seen_at": row[2],
+            "address": row[3], "user_agent": row[4][:300], "current": row[0] == current,
+        }
+        for row in rows
+    ]
+
+
+def revoke_own(username: str, handle: str) -> bool:
+    placeholder = "%s" if db.is_postgres() else "?"
+    with db.get_connection() as conn:
+        rows = conn.execute(f"SELECT session_id FROM sessions WHERE username = {placeholder}", (username,)).fetchall()
+    session_id = next((row[0] for row in rows if _handle(row[0]) == handle), None)
+    if session_id is None:
+        return False
+    revoke(session_id)
+    return True
+
+
+def count() -> int:
+    with db.get_connection() as conn:
+        return int(conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0])
 
 
 def revoke(session_id: str) -> None:

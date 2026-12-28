@@ -86,8 +86,8 @@ Off until both the base and the model are set. See
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `WEBHOOK_URLS` | *(empty — off)* | Discord, Slack, Microsoft Teams, Matrix or JSON endpoints to notify, comma-separated |
-| `WEBHOOK_EVENTS` | `published` | Which of `published`, `updated`, `unpublished`, `review_requested`, `review_decided` to send |
+| `WEBHOOK_URLS` | *(empty — off)* | Discord, Slack, Microsoft Teams, Matrix or JSON endpoints to notify, comma-separated. `#project=…&events=…` at the end narrows one down |
+| `WEBHOOK_EVENTS` | `published` | Which of `published`, `updated`, `unpublished`, `review_requested`, `review_decided`, `feedback`, `search_gap` to send |
 | `WEBHOOK_SECRET` | *(empty)* | Signs JSON deliveries with HMAC-SHA256 |
 
 See [Webhooks](/p/docuwaves/pages/webhooks).
@@ -113,6 +113,7 @@ See [E-mail notifications](/p/docuwaves/pages/e-mail-notifications).
 | `FEEDBACK_COMMENTS` | `on` | The optional note after "Was this page helpful?", read by editors under **Insights**. `off` keeps the thumbs only. See [Reader feedback](/p/docuwaves/pages/reader-feedback-and-link-checking#was-this-page-helpful) |
 | `SEARCH_GAPS` | `on` | The anonymous tally of searches that found nothing, under **Insights**. `off` writes nothing. See [Reader feedback](/p/docuwaves/pages/reader-feedback-and-link-checking#what-readers-searched-for-and-did-not-find) |
 | `SEARCH_STATS` | `off` | `on` counts searches that found something as well, for the statistics and **Often searched**. See [Reader feedback](/p/docuwaves/pages/reader-feedback-and-link-checking#what-readers-searched-for-and-found) |
+| `PAGE_VIEWS` | `off` | `on` counts how often each page is opened, per day and without anything about the reader. See [Analytics](/p/docuwaves/pages/analytics) |
 | `SEARCH_WIDGET_ORIGINS` | `*` | Which other websites may use the [search widget](/p/docuwaves/pages/a-search-box-on-your-own-website): `*` any, `off` none, or a comma-separated list of origins |
 
 ## Updates

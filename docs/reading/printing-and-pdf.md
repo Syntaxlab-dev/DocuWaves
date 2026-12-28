@@ -48,9 +48,9 @@ settings live in `_site.yml` under `pdf:`, like the rest of the branding.
 Chrome and Edge print headers and footers; Firefox and Safari print the
 rest and leave them out.
 
-## EPUB and Markdown
+## EPUB, Markdown, Word and HTML
 
-Next to **PDF / print**, a project page offers two downloads of the same
+Next to **PDF / print**, a project page offers four downloads of the same
 content — every published page of the version you are reading, in your
 language, in the sidebar's order:
 
@@ -60,6 +60,12 @@ language, in the sidebar's order:
 - **Markdown (zip)** — each page as a Markdown file with its title, the
   images next to them and an `index.md` listing everything, for another
   tool. Links between pages point at the files.
+- **Word file** — one document with real headings, lists and tables, to send
+  to somebody who comments in Word. The headings fill Word's
+  navigation pane, and **References → Table of Contents** adds a list.
+- **One HTML file** — every page with its images in a single file that opens
+  in any browser without a connection: for a USB stick, an archive, or a
+  machine that is offline on purpose.
 
 Snippets and variables are filled in, as on the site. Diagrams and formulas
 stay as their source text: drawing them takes the site's JavaScript. A

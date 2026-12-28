@@ -8,6 +8,7 @@ import { languageName, useContentLang } from "@/lib/lang";
 import { useProjectVersion } from "@/lib/version";
 import { VersionSwitcher } from "@/components/VersionSwitcher";
 import { DocChat } from "@/components/DocChat";
+import { EmbedBar, EmbedSource } from "@/components/EmbedBar";
 import { QuickSearch, useQuickSearchShortcut } from "@/components/QuickSearch";
 import { ShortcutsDialog, useReaderShortcuts } from "@/components/Shortcuts";
 import { AnnouncementBar, ProjectSwitcher, SiteFooter } from "@/components/SiteChrome";
@@ -76,6 +77,7 @@ export function PublicLayout() {
         onShortcuts={openShortcuts}
       />
       <ShortcutsDialog open={shortcutsOpen} onClose={closeShortcuts} isMac={isMac} />
+      <EmbedBar onSearch={openQuickSearch} />
       <AnnouncementBar site={site} />
       <header className="site-header sticky top-0 z-30 border-b border-[var(--border)]">
         <div className="flex h-16 items-center gap-1 px-4 sm:gap-2 lg:px-6">
@@ -133,6 +135,7 @@ export function PublicLayout() {
       </main>
       {/* Nothing configured, no footer at all -- an empty bar would be a
           visible change to an instance that never asked for one. */}
+      <EmbedSource />
       <SiteFooter site={site} footerText={footerText} />
       {/* Last in the layout and fixed-positioned, so it floats over every
           reading view without any of them having to know about it. Renders

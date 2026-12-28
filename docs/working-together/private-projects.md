@@ -24,6 +24,24 @@ visibility: private
 Only the exact word `private` counts. Anything else — or no line at all — is
 public, so a typo never hides docs nobody meant to hide.
 
+## A password instead of accounts
+
+Customers should read their manual, and nobody wants to create an account for
+each of them. In the settings of a private project, enter a **password for
+readers without an account**. Whoever opens an address in the project is then
+asked for it once; the browser remembers it.
+
+- It opens this one project and nothing else, for reading.
+- A new password locks everybody out again, and removing it makes the project
+  private for accounts only.
+- After ten wrong attempts the form pauses for a while, as the sign-in does.
+- It is stored as a hash in the database, never in the content repository, so
+  it is not part of an export.
+
+A project with a password no longer hides that it exists: somebody who tries
+its address sees the question. It still appears in no list, no search across
+projects, no feed and no sitemap.
+
 ## Signing in to read
 
 As soon as an instance has a private project, the header offers **Sign in**,

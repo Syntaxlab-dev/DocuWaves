@@ -4,9 +4,30 @@ published: true
 title: Analytics
 ---
 
-Optional, off by default, and **Umami only**. An instance that does not
-configure it loads no third-party script and makes no request on a reader's
-behalf.
+Two ways, both off by default: DocuWaves counts page views itself, or
+**Umami** does the measuring. An instance that uses neither makes no request
+on a reader's behalf and loads no third-party script.
+
+## Counting page views without another service
+
+```env
+PAGE_VIEWS=on
+```
+
+**Insights** then shows which pages are opened how often, per day and
+compared with the period before. What is stored is one number per page,
+language and day, for 400 days. No cookie, no address, no browser, no account,
+and nothing that could join two views into one visit, so there are no
+"visitors" in it either.
+
+Not counted: signed-in accounts, private projects, [preview
+links](/p/docuwaves/pages/draft-preview-links), and browsers that ask not to
+be tracked (Do Not Track, Global Privacy Control).
+
+It is off until you switch it on, because what a site counts belongs in its
+privacy policy.
+
+The rest of this page is about Umami.
 
 ## Turning it on
 

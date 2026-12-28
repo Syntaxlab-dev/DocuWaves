@@ -1168,6 +1168,11 @@ html[data-reader-wrap] .markdown-body .code-body.has-numbers > pre { padding-lef
 /* "Copied" needs the place this button stands in. */
 .markdown-body .code-block:has(.code-copy:not(.code-wrap):not([data-state="idle"])) .code-wrap { visibility: hidden; }
 
+/* Inside another site (lib/embed.ts): the text, and nothing to navigate. */
+html[data-embed] :is(.site-header, .announcement-bar, .docs-rail, .site-footer, .doc-chat-launcher) { display: none; }
+html[data-embed] .docs-shell { display: block; }
+html[data-embed] .public-site { min-height: 0; }
+
 html[data-focus] :is(.site-header, .docs-rail, footer, aside, .page-feedback, .doc-chat-launcher) { display: none; }
 html[data-focus] .docs-shell { display: block; }
 

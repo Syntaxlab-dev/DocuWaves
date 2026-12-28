@@ -22,6 +22,8 @@ later without a call here is still in the log, just less readable.
 KEPT: the newest MAX_ENTRIES. An instance's admin actions are a few a week;
 this is years of them, and a cap means the table never needs a cleanup job.
 """
+import csv
+import io
 from datetime import datetime, timezone
 
 from fastapi import Request
@@ -92,3 +94,16 @@ def entries(limit: int = 100, before: int | None = None) -> list[dict]:
         ).fetchall()
     keys = ("id", "at", "actor", "address", "action", "target", "detail")
     return [dict(zip(keys, row, strict=True)) for row in rows]
+
+
+def as_csv() -> str:
+    """Everything kept, oldest first. A cell that a spreadsheet would run as
+    a formula gets an apostrophe in front: an account name is free text."""
+    with db.get_connection() as conn:
+        rows = conn.execute("SELECT at, actor, address, action, target, detail FROM admin_log ORDER BY id").fetchall()
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(("at", "actor", "address", "action", "target", "detail"))
+    for row in rows:
+        writer.writerow(["'" + cell if cell[:1] in ("=", "+", "-", "@", "\t") else cell for cell in map(str, row)])
+    return out.getvalue()

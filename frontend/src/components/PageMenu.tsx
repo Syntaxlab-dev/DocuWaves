@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Bot, Check, Copy, FileText, Focus, GitCompare, MoreHorizontal, QrCode, Volume2 } from "lucide-react";
+import { Bot, Check, Code2, Copy, FileText, Focus, GitCompare, MoreHorizontal, QrCode, Volume2 } from "lucide-react";
+import { EmbedDialog } from "@/components/EmbedDialog";
 import { writeToClipboard } from "@/components/CopyButton";
 import { Menu, menuItemClass } from "@/components/ui/menu";
 import type { VersionInfo } from "@/lib/api";
@@ -35,6 +36,7 @@ export function PageMenu({
 }) {
   const { t } = useI18n();
   const [qr, setQr] = useState(false);
+  const [embedding, setEmbedding] = useState(false);
   const [copied, setCopied] = useState<"" | "yes" | "no">("");
   useEffect(() => {
     if (!copied) return;
@@ -105,6 +107,12 @@ export function PageMenu({
             <QrCode aria-hidden="true" />
             {t("pageMenu.qr")}
           </button>
+          {!isPrivate && (
+            <button type="button" className={menuItemClass} onClick={() => setEmbedding(true)}>
+              <Code2 aria-hidden="true" />
+              {t("embed.menu")}
+            </button>
+          )}
           {other && (
             <Link to={`?compare=${encodeURIComponent(other)}`} className={menuItemClass}>
               <GitCompare aria-hidden="true" />
@@ -113,6 +121,7 @@ export function PageMenu({
           )}
         </Menu>
       </div>
+      {embedding && <EmbedDialog address={address} title={title} onClose={() => setEmbedding(false)} />}
       {qr && (
         <Suspense fallback={null}>
           <PageQrCode address={address} onClose={() => setQr(false)} />

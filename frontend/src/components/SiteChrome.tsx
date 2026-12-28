@@ -173,7 +173,7 @@ export function SiteFooter({ site, footerText }: { site: SiteBranding; footerTex
   // before -- an empty bar would be a change nobody asked for.
   if (!footerText && site.footer_links.length === 0 && !credit) return null;
   return (
-    <footer className="border-t border-[var(--border)] bg-[var(--rail)]">
+    <footer className="site-footer border-t border-[var(--border)] bg-[var(--rail)]">
       {columns.length > 0 && (
         <div className="mx-auto grid max-w-6xl grid-cols-2 gap-8 px-4 pt-8 sm:grid-cols-3 lg:grid-cols-4">
           {columns.map(([title, links]) => (

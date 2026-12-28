@@ -52,11 +52,17 @@ A read-only token is told so, and told that a write token is something the opera
 
 ## Working alongside people
 
-Three tools are for an assistant that hands its work to a person rather than publishing it:
+Some tools are for an assistant that hands its work to a person rather than publishing it:
 
 - **`page_history`** lists who changed a page and when, with the commit messages, newest first.
 - **`request_approval`** submits a draft for review in a project that [requires approval](/p/docuwaves/pages/approval-before-publishing), with an optional note for the reviewer. Pages an assistant publishes there are submitted anyway; this is for a draft it wants read before anyone decides.
 - **`create_preview_link`** makes a [preview link](/p/docuwaves/pages/draft-preview-links) to one page, for 1 to 90 days, so somebody without an account can read a draft. The link is in the answer only once. Set `PUBLIC_BASE_URL` and the answer carries the full address, not just the path.
+
+And some for one that looks after the whole:
+
+- **`quality_report`** answers what the [quality report](/p/docuwaves/pages/checking-the-quality) finds in a project: broken links, missing descriptions, outdated translations. "Fix what the quality report says" is a complete order.
+- **`list_glossary`** and **`add_glossary_term`** read and extend the project's glossary, so a new text uses its words.
+- **`list_tags`** and **`set_page_tags`** sort pages by the tags that are already there.
 
 ## Two different kinds of failure
 
@@ -73,8 +79,8 @@ An unexpected internal failure is logged in full on the server and answered in s
 
 ## Only this endpoint, and only this credential
 
-- **An API token authorizes `/api/mcp` and nothing else.** Presented anywhere else under `/api/`, it is refused with the reason. The scopes describe documentation, not the admin API — a `read` token that could reach `/api/admin/*` would be able to delete a project, which is exactly the authority this feature is built to withhold.
-- **An admin browser session is not accepted on `/api/mcp`.** Every answer here depends on the caller's scope, and a session has no scope.
+- **An API token authorizes `/api/mcp` and the [REST API](/p/docuwaves/pages/the-rest-api), and nothing else.** Presented anywhere else under `/api/`, it is refused with the reason. The scopes describe documentation, not the admin API — a `read` token that could reach `/api/admin/*` would be able to delete a project, which is exactly the authority this feature is built to withhold.
+- **An admin browser session is not accepted on either.** Every answer here depends on the caller's scope, and a session has no scope.
 - **There is no anonymous access**, ever.
 
 An expired or revoked token is rejected exactly like an absent one — a single `401` for all three — so whoever holds a stolen token learns nothing about whether it ever worked.

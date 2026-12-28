@@ -10,6 +10,7 @@ them. Testing them needs a directory, not a server.
 import sys
 from pathlib import Path
 
+import bcrypt
 import pytest
 import yaml
 
@@ -20,6 +21,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.services import content_versions, site_languages  # noqa: E402
 from app.settings import settings  # noqa: E402
+
+_gensalt = bcrypt.gensalt
+
+
+@pytest.fixture(autouse=True, scope="session")
+def quick_passwords():
+    """bcrypt is slow so that guessing is; nobody guesses here, and at full
+    strength hashing the test accounts' passwords was most of the run."""
+    bcrypt.gensalt = lambda rounds=4, prefix=b"2b": _gensalt(4, prefix)
+    yield
+    bcrypt.gensalt = _gensalt
+
 
 # Any bytes with an allowed extension: resolve_asset checks the suffix and
 # that the file exists, never that it decodes as an image.
