@@ -16,6 +16,7 @@ on the documentation cares about. Each account decides for itself under
 | **A page I submitted was approved or sent back** | The person who submitted it, with the reviewer's comment |
 | **A page was published, changed or unpublished** | Everyone who chose it, except the person who made the change |
 | **Somebody mentions me** | The person named with `@name` in a [note or a comment](/p/docuwaves/pages/notes-and-mentions) |
+| **An API token is about to expire** | Administrators, 14, 3 and 1 days before |
 | **A week is over** | One message on Monday: changed pages, open approvals, due reviews, pages about to expire, searches that found nothing. No message in a week without any of it |
 
 Whoever is told about pages waiting for approval is also reminded: after 3, 7

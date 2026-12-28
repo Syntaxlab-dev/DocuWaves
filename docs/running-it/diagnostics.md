@@ -9,8 +9,13 @@ answer with `docker exec`.
 
 ## What is on it
 
-**Checks**, first, because they are the only lines that can say something is
-wrong:
+**What to do**, first: what this instance has noticed about itself, the most
+urgent on top, each with the next step. A disk running full, a remote that
+cannot be reached, webhooks that fail, API tokens about to expire. Entries
+with a light bulb are tips, not faults: an instance without e-mail or
+without a remote is complete.
+
+**Checks**:
 
 - the content repository is writable
 - the content repository can be opened
@@ -36,6 +41,11 @@ showing up".
 **Storage** — the size of the content, the size of the database, and how
 much disk is left.
 
+**What takes up the space** — per project, the history of all changes, the
+database, and the ten biggest files. A video somebody uploaded is usually
+the answer. Deleting a file frees its place in the content, but not in the
+history, which keeps every version.
+
 **Operations** — API tokens, live preview links, reader votes, and when the
 index was last rebuilt.
 
@@ -50,6 +60,17 @@ to be safe to do that with.
 read-only volume, an unreachable remote — is fixed in your deployment. A
 button claiming to fix one from inside the container would be lying about
 what it can reach.
+
+## Maintenance mode
+
+**Switch on** under **Maintenance mode**, with a note if you like, and nothing
+can be changed any more: not in the admin area, not with an API token, not by
+a sync. Everything stays readable, for readers and for editors, who see the
+note above every page of the admin area. Use it before moving the instance to
+another server or taking a copy that must not change halfway.
+
+It outlasts a restart. An administrator ends it with one click in that same
+note.
 
 ## When one section cannot be measured
 

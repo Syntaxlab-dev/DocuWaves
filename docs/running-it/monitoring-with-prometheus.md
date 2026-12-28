@@ -53,16 +53,27 @@ If Prometheus runs on the same machine, scraping the container directly
 | `docuwaves_search_gaps` | gauge | Distinct searches that found nothing |
 | `docuwaves_page_feedback_total{helpful}` | counter | Answers to "Was this helpful?" |
 | `docuwaves_content_index_last_rebuild_seconds` | gauge | When the content index was last rebuilt |
+| `docuwaves_quality_score{project}` | gauge | The latest [quality score](/p/docuwaves/pages/checking-the-quality), 0 to 100 |
+| `docuwaves_reviews_waiting` | gauge | Pages waiting for approval |
+| `docuwaves_webhook_deliveries{state}` | gauge | The latest webhook deliveries: `ok`, `waiting` or `failed` |
+| `docuwaves_page_views_today` | gauge | Pages opened today (UTC), only with `PAGE_VIEWS=on` |
+| `docuwaves_sessions` | gauge | Signed-in browsers |
+| `docuwaves_api_tokens_expiring` | gauge | API tokens that expire within 14 days |
+| `docuwaves_database_bytes` | gauge | Size of the database |
+| `docuwaves_disk_free_bytes`, `docuwaves_disk_total_bytes` | gauge | The disk the content is on |
+| `docuwaves_maintenance` | gauge | 1 while maintenance mode is on |
 
 The request counters start at 0 whenever the container starts, which is
 what `rate()` expects. Labels only ever hold a handful of values (never a
-path or a page name), so a busy site does not add series.
+path or a page name; projects are the one exception), so a busy site does not add series.
 
 ## Useful queries
 
 - Error rate: `sum(rate(docuwaves_http_requests_total{status=~"5.."}[5m]))`
 - Average answer time:
   `rate(docuwaves_http_request_duration_seconds_sum[5m]) / rate(docuwaves_http_request_duration_seconds_count[5m])`
+- The disk is running full:
+  `docuwaves_disk_free_bytes / docuwaves_disk_total_bytes < 0.1`
 - Is it up: `up{job="docuwaves"}`, from Prometheus itself.
 
 For a quick look without Prometheus, [Diagnostics](/p/docuwaves/pages/diagnostics)

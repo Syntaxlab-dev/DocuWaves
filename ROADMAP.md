@@ -253,8 +253,16 @@ In progress. More than 100 features and 50 improvements, in seven packages.
 | ✅ | Any two versions compared, changed words marked, own messages in the history | M |
 | ✅ | Word import, pasting from Word and Google Docs, a glossary from CSV | L |
 
-### Package 7
+### Package 7: automation and operation
 
 | | Item | Effort |
 |---|---|---|
-| ⬜ | Automation and operation | L |
+| ✅ | A REST API for scripts, more tools for AI assistants | L |
+| ✅ | Webhooks per project and event, for feedback and searches without results, with retries, a history and a test | M |
+| ✅ | A private project that opens with a password | M |
+| ✅ | Page views, counted without anything about the reader | M |
+| ✅ | Pages in other sites, a help window for one's own application | M |
+| ✅ | Export as a Word document and as one HTML file | L |
+| ✅ | Maintenance mode, `/ready`, own sessions, the log as CSV | M |
+| ✅ | Diagnostics that say what to do and what takes up the space, more Prometheus values, warnings before tokens expire | M |
+| ✅ | Unchanged pages are not read again at a sync; backend tests in a third of the time | S |

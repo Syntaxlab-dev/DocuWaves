@@ -25,6 +25,8 @@ WEBHOOK_SECRET=a-long-random-string
 | `unpublished` | a published page goes back to draft, or is deleted | no |
 | `review_requested` | a page, or changes to a live page, was submitted for [approval](/p/docuwaves/pages/approval-before-publishing) | no |
 | `review_decided` | a submission was approved or sent back | no |
+| `feedback` | a reader leaves a note after "Was this page helpful?" | no |
+| `search_gap` | the same search has found nothing for the third time | no |
 
 Only a **change** counts. Saving a published page without touching its title
 or text — moving it to another category, say — sends nothing, and neither
@@ -35,6 +37,24 @@ The two review events are meant for a team's own channel. They carry no
 text from the page — what waits for approval is not published yet — only its
 title, whether it is a new page or a change, the decision, and a link to the
 admin area.
+
+With `FEEDBACK_COMMENTS=off` there are no notes, and `feedback` reports each
+"No" instead. The note goes along word for word, so send it to a channel of
+your team, not to a public one.
+
+### A channel for one project, or for some events
+
+Say it at the end of the address, behind a `#`. The part after it is never
+sent:
+
+```env
+WEBHOOK_URLS=https://hooks.slack.com/…#project=handbook,https://hooks.slack.com/…#project=api+sdk&events=published+feedback
+```
+
+`project` takes one or more project slugs, `events` replaces
+`WEBHOOK_EVENTS` for this address. Several values are joined with `+`,
+because a comma already separates the addresses. A format, as below, stands
+first: `#matrix&project=handbook`.
 
 Private projects never send anything: a channel's members are unknown.
 
@@ -88,7 +108,7 @@ WEBHOOK_URLS=https://matrix.example.org/_matrix/client/v3/rooms/!roomid:example.
 
 DocuWaves recognises `/_matrix/client/`, moves the token into the
 `Authorization` header and sends each message with its own transaction id,
-so the retry below can never post it twice. Use the room's ID (starting with
+so a retry can never post it twice. Use the room's ID (starting with
 `!`, under the room's advanced settings), not its alias.
 
 **Through [Hookshot](https://matrix-org.github.io/matrix-hookshot/).** If your
@@ -101,9 +121,18 @@ WEBHOOK_URLS=https://hookshot.example.org/webhook/abc123#matrix
 
 ## Delivery
 
-In the background, with a 5-second timeout and one retry. A slow or dead
-endpoint never slows down or fails a save; it shows up in the log — with the
-host name only, because the path of a webhook (and a Matrix address's
+In the background, with a 5-second timeout. An endpoint that does not answer,
+or answers with an error of its own, is tried again after 5 seconds, 1
+minute, 10 minutes and 1 hour. One that refuses the message (a wrong
+address, a deleted webhook) is not: it would refuse it every time. A slow or
+dead endpoint never slows down or fails a save. Attempts still waiting when
+DocuWaves restarts are not made up for.
+
+**Settings → Webhooks** lists the addresses with what each one gets, a
+**Test** button that sends one message at once and says what came back, and
+the latest deliveries: arrived, waiting for the next attempt, or failed, with
+the answer. Only administrators see it, and it names the host only, as the
+server log does, because the path of a webhook (and a Matrix address's
 token) is its secret.
 
 Not every change needs a webhook: the

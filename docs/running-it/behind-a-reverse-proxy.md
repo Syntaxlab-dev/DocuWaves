@@ -85,3 +85,5 @@ It must be an absolute `http://` or `https://` URL. A bare hostname is **ignored
 ## Health check
 
 The image declares a health check against `/health`, which confirms the database is reachable. It answers `GET` and `HEAD`, so an uptime monitor using either works.
+
+`/ready` asks more: whether the database answers, the content can be read and the index has been built. Until all three hold it answers 503. Use it where something decides from the answer whether to send visitors, such as a load balancer or a Kubernetes readiness probe (the Helm chart does); use `/health` where something decides whether to restart the container.
