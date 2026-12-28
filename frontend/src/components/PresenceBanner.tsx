@@ -15,6 +15,12 @@ function since(seconds: number, t: (key: never) => string): string {
 export function PresenceBanner({ others }: { others: PresenceEntry[] }) {
   const { t } = useI18n();
   if (others.length === 0) return null;
+  // One line per person, however many tabs they have open; "unsaved" if any
+  // of those tabs says so.
+  const people = [...new Map(others.map((o) => [o.username, o])).values()].map((o) => ({
+    ...o,
+    dirty: others.some((x) => x.username === o.username && x.dirty),
+  }));
   return (
     <div
       className="mb-3 flex gap-2 rounded-lg border border-[color-mix(in_srgb,var(--warning)_40%,transparent)] bg-[var(--warning-soft)] px-3 py-2 text-sm text-[var(--warning)]"
@@ -22,8 +28,8 @@ export function PresenceBanner({ others }: { others: PresenceEntry[] }) {
     >
       <Users className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
       <div>
-        {others.map((o) => (
-          <p key={`${o.username}-${o.since}`}>
+        {people.map((o) => (
+          <p key={o.username}>
             {o.same_account
               ? t("presence.otherTab")
               : t("presence.editing").replace("{name}", o.username).replace("{since}", since(o.seconds, t))}

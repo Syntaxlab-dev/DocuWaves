@@ -66,7 +66,7 @@ Under the editor is a **Markdown cheat sheet** — the syntax on this page,
 folded away, for the moment you need the table syntax and do not want to
 leave the page you are writing.
 
-![The page editor on the Markdown tab: the page title in a field at the top, the Markdown/Preview/History tabs under it, an image panel, and the page's Markdown source in a monospaced text area above Save and Cancel](../assets/admin-editor.png)
+![The page editor in Markdown mode: Cancel and Save in a bar at the top, the page title, the Edit, Preview and History tabs, the Markdown source in a monospaced text area, and the page properties in a column on the right](../assets/admin-editor.png)
 
 The **Preview** tab shows the same text rendered:
 

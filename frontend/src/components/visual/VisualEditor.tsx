@@ -147,6 +147,11 @@ const VisualEditor = forwardRef<VisualEditorHandle, Props>(function VisualEditor
   const lastEmitted = useRef(value);
   const latest = useRef({ onChange, uploadImage, resolveImage });
   latest.current = { onChange, uploadImage, resolveImage };
+  /** The text as it arrived, and the same text the way this editor writes it.
+   *  The two differ in small things (a final line break, the marker of a
+   *  list), and that difference is not an edit: looking at a page must not
+   *  leave it "unsaved", nor rewrite its file. */
+  const arrived = useRef({ text: "", written: "" });
   const [ready, setReady] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   // Where the cursor is: the table tools appear inside a table, and the
@@ -184,6 +189,7 @@ const VisualEditor = forwardRef<VisualEditorHandle, Props>(function VisualEditor
       }
       created = handle;
       handleRef.current = handle;
+      arrived.current = { text: value, written: handle.markdown() };
       setReady(true);
     });
     return () => {
@@ -200,6 +206,7 @@ const VisualEditor = forwardRef<VisualEditorHandle, Props>(function VisualEditor
     if (!ready || value === lastEmitted.current) return;
     lastEmitted.current = value;
     handleRef.current?.setMarkdown(value);
+    arrived.current = { text: value, written: handleRef.current?.markdown() ?? value };
   }, [value, ready]);
 
   useImperativeHandle(ref, () => ({
@@ -208,7 +215,8 @@ const VisualEditor = forwardRef<VisualEditorHandle, Props>(function VisualEditor
     markdown: () => {
       const handle = handleRef.current;
       if (!handle) return null;
-      const markdown = handle.markdown();
+      const written = handle.markdown();
+      const markdown = written === arrived.current.written ? arrived.current.text : written;
       lastEmitted.current = markdown;
       return markdown;
     },
