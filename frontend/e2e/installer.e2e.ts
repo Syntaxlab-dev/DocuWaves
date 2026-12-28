@@ -16,9 +16,9 @@ test("from the installer's link to the first page", async ({ page }) => {
   });
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  const accessible = async (without: string[] = []) => {
+  const accessible = async () => {
     await page.waitForLoadState("networkidle");
-    const { violations } = await new AxeBuilder({ page }).disableRules(without).analyze();
+    const { violations } = await new AxeBuilder({ page }).analyze();
     expect(violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
   };
   const next = page.getByRole("button", { name: "Continue" });
@@ -81,8 +81,7 @@ test("from the installer's link to the first page", async ({ page }) => {
   await expect(page.getByText("Create the first admin account.")).toBeVisible();
   await expect(page.getByLabel("Setup code")).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("account.png") });
-  // The app's default accent is a little too light under white text.
-  await accessible(["color-contrast"]);
+  await accessible();
   await page.getByLabel("Username").fill("test-wizard");
   await page.getByLabel("Password").fill("wizard-e2e-password");
   await page.getByRole("button", { name: "Set up" }).click();

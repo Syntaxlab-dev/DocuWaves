@@ -52,6 +52,9 @@ FILES = {
     "/wizard.js": ("wizard.js", "text/javascript; charset=utf-8"),
     "/logo.svg": ("logo.svg", "image/svg+xml"),
 }
+# The app's own font, out of the built frontend the image carries. Without it
+# (a checkout, say) the page uses the system's.
+FONTS = Path(__file__).parents[2] / "static" / "assets"
 MAX_BODY = 8 * 1024
 MAX_NONCES = 100_000
 
@@ -312,6 +315,10 @@ class Handler(BaseHTTPRequestHandler):
             name, content_type = FILES[path]
             self._send(200, (PAGE_DIR / name).read_bytes(), content_type)
             return
+        if path == "/font.woff2":
+            font = next(iter(sorted(FONTS.glob("figtree-latin-wght-normal*.woff2"))), None)
+            self._send(200 if font else 404, font.read_bytes() if font else b"", "font/woff2")
+            return
         if path.startswith("/admin"):  # somebody guessed the address of the app
             self._send(302, b"", "text/plain", {"Location": "/"})
             return
@@ -369,7 +376,7 @@ class Handler(BaseHTTPRequestHandler):
         # https, whether it answers.
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
+            "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; "
             "connect-src 'self' http: https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
         )
         for name, value in (headers or {}).items():

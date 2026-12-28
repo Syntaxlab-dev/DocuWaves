@@ -12,7 +12,7 @@ import { firstRunStep, setFirstRunStep, setupCodeFromHash, type FirstRunStep } f
 import { useI18n } from "@/lib/i18n";
 import { PDF_DEFAULTS } from "@/lib/printBranding";
 import { markForSite, useSite } from "@/lib/site";
-import { applyAccent } from "@/lib/theme";
+import { applyAccent, DEFAULT_ACCENT } from "@/lib/theme";
 import { APPEARANCE_DEFAULTS, THEMES } from "@/pages/admin/BrandingCard";
 import { contentPath } from "@/pages/admin/contentPath";
 
@@ -321,7 +321,7 @@ function LookStep({ onNext }: { onNext: () => void }) {
                   <span
                     aria-hidden="true"
                     className="h-4 w-4 shrink-0 rounded-full"
-                    style={{ background: theme.accent || "#4f6df5" }}
+                    style={{ background: theme.accent || DEFAULT_ACCENT }}
                   />
                   {t(`admin.theme.${theme.id}` as never)}
                 </label>
