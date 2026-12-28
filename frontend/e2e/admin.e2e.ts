@@ -40,6 +40,10 @@ test("a fresh instance asks for the first admin", async ({ page }) => {
   await page.getByLabel("Username").fill(ADMIN.username);
   await page.getByLabel("Password").fill(ADMIN.password);
   await page.getByRole("button", { name: "Set up" }).click();
+  // The rest of the first run is optional; e2e/installer.e2e.ts goes through it.
+  await expect(page.getByText("What is your documentation called?")).toBeVisible();
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("button", { name: "Look around first" }).click();
   await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
   expect(errors).toEqual([]);
 });

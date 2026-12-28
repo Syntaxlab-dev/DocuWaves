@@ -106,5 +106,6 @@ the end of the file.
 | `tools/docuwaves-lint/` | A standalone checker for content repositories |
 | `docs/` | DocuWaves' own documentation, published to docs.docuwaves.app |
 | `installer/` | `install.sh` and its tests |
+| `backend/app/setup_wizard/` | The installer's browser wizard; runs in a container of its own before anything is installed |
 | `website/` | The docuwaves.app landing page (deployed on merge) |
 | `.github/workflows/` | Tests, image builds, releases, docs and website deploys |
