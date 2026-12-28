@@ -14,6 +14,8 @@ const port = Number(process.env.E2E_PORT ?? 8790);
 export default defineConfig({
   testDir: "e2e",
   testMatch: "*.e2e.ts",
+  // Needs an installer waiting on this machine: playwright.installer.config.ts.
+  testIgnore: "installer.e2e.ts",
   fullyParallel: false,
   workers: 1,
   retries: 0,

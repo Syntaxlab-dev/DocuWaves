@@ -6,9 +6,11 @@ title: The first run
 
 ## Create the first account
 
-The first page a fresh instance shows is **First-run setup**: a username and a password. The password needs at least eight characters. That account is an **administrator** — the only role that can create the others, so the first one has to be it.
+A fresh instance starts with three short steps: your account, the look of the site, and where to begin. Only the first one is required.
 
-![The first-run setup card: a heading "First-run setup", the line "Create the first admin account", a username field, a password field and a "Set up" button](../assets/first-run-setup.png)
+The first step is **First-run setup**: a username and a password. The password needs at least eight characters. That account is an **administrator** — the only role that can create the others, so the first one has to be it.
+
+![The first-run setup card: a heading "First-run setup", the line "Create the first admin account", a username field, a password field and a "Set up" button, with the steps Account, Look and Get going above](../assets/first-run-setup.png)
 
 ### The setup code
 
@@ -20,7 +22,7 @@ To prevent that, set a **setup code** before the first start: `SETUP_TOKEN` in `
 SETUP_TOKEN=$(openssl rand -hex 16)
 ```
 
-The installer does this for you and prints the code at the end. With a code set, the setup screen has a third field, **Setup code**, and creates the account only when the code matches. Wrong codes are rate-limited like wrong passwords. Once the account exists, the code is not used again, and you can delete the line.
+The installer does this for you, and its link fills the code in. If you open `/admin` without that link, the setup screen has a third field, **Setup code**. The account is only created when the code matches. Wrong codes are rate-limited like wrong passwords. Once the account exists, the code is not used again, and you can delete the line.
 
 Until it exists, the whole API is closed. Every route under `/api/` except the login flow itself and the public read-only endpoints answers `401 setup_required` — API tokens included, since there is nobody yet who could have created one.
 
@@ -33,6 +35,13 @@ Everybody else is added afterwards, under **Settings** → **Accounts**, with th
 Once the account exists, `/admin` shows the ordinary sign-in form instead, and the setup screen is never offered again:
 
 ![The admin sign-in card: a "Sign in" heading, a username field, a password field and a "Sign in" button](../assets/login.png)
+
+## Name, colours and a first project
+
+After the account come two steps you can skip:
+
+- **Look**: the name of the site, a short description and a colour theme. All of it can be changed later under [Branding](/p/docuwaves/pages/branding-this-instance).
+- **Get going**: create a first project with a category and a sample page, import existing docs, or look around first. The sample page is a draft until you publish it.
 
 ## Check the content repository
 

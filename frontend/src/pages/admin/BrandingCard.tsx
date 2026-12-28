@@ -31,7 +31,7 @@ export const APPEARANCE_DEFAULTS: SiteAppearance = { surface: "cool", radius: "m
  *  choices, which stay editable one by one afterwards. A theme is not saved
  *  as such -- only the values it set -- so nothing changes under an instance
  *  when a later version adds or tunes a theme. */
-const THEMES: { id: string; accent: string; appearance: SiteAppearance }[] = [
+export const THEMES: { id: string; accent: string; appearance: SiteAppearance }[] = [
   { id: "default", accent: "", appearance: APPEARANCE_DEFAULTS },
   { id: "ocean", accent: "#0e7490", appearance: { surface: "cool", radius: "round", header: "accent" } },
   { id: "forest", accent: "#2f7d4f", appearance: { surface: "neutral", radius: "medium", header: "plain" } },

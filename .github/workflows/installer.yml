@@ -11,6 +11,10 @@ on:
       - installer/**
       - Dockerfile
       - backend/app/cli.py
+      - backend/app/setup_wizard/**
+      - frontend/src/pages/FirstRun.tsx
+      - frontend/e2e/installer.e2e.ts
+      - frontend/playwright.installer.config.ts
       - .github/workflows/installer.yml
   # Weekly too: Docker's package repositories and the distributions move
   # without anything changing here. Monday 04:00 UTC.
@@ -145,6 +149,50 @@ jobs:
       - name: Logs on failure
         if: failure()
         run: |
+          sudo docker compose -f /opt/docuwaves/compose.yml logs --tail 100 || true
+
+  # The guided way: the installer's link, the wizard in a real browser, and
+  # on through the first run to the first page.
+  wizard:
+    needs: image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: image
+      - name: Load the image
+        run: docker load -q -i docuwaves.tar
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install Playwright
+        working-directory: frontend
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Start the installer
+        run: |
+          sudo DOCUWAVES_SKIP_PULL=1 sh installer/install.sh --web --image docuwaves:ci >install.log 2>&1 </dev/null &
+          for _ in $(seq 60); do grep -q 'Waiting for your answers' install.log && break; sleep 1; done
+          code=$(sudo sh -c 'cat /tmp/docuwaves-setup.*/code')
+          test -n "$code"
+          echo "::add-mask::$code"
+          echo "WIZARD_URL=http://127.0.0.1/#$code" >> "$GITHUB_ENV"
+      - name: Go through it
+        working-directory: frontend
+        run: npx playwright test -c playwright.installer.config.ts
+      - name: Installed, and the wizard is gone
+        run: |
+          sudo docuwaves status
+          test -z "$(docker ps -aq --filter name=docuwaves-setup)"
+          test -z "$(sudo sh -c 'ls -d /tmp/docuwaves-setup.* 2>/dev/null')"
+          sudo test ! -e /opt/docuwaves/.unfinished
+          sudo docuwaves users | grep -q '^test-wizard'
+      - name: Logs on failure
+        if: failure()
+        run: |
+          sed 's/[0-9a-f]\{32\}/***/g' install.log || true
           sudo docker compose -f /opt/docuwaves/compose.yml logs --tail 100 || true
 
   distros:
