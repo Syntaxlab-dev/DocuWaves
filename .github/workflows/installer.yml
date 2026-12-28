@@ -136,6 +136,42 @@ jobs:
           sudo docuwaves channel | grep -q ':latest$'
           if [ "${{ matrix.mode }}" = proxy ]; then sudo docuwaves domain --none; curl -fsS "$BASE/health"; fi
 
+      # The real Forgejo, added to a running instance: the whole history has
+      # to arrive there, and again after a restore, which brings back the
+      # database from before the current token.
+      - name: Forgejo next to it
+        run: |
+          pushed() {
+            token=$(sudo sed -n 's/^CONTENT_REPO_TOKEN=//p' /opt/docuwaves/.env); echo "::add-mask::$token"
+            here=$(sudo docker exec docuwaves-docuwaves-1 git -C /data/content-repo rev-parse HEAD)
+            there=$(sudo docker exec -e GIT_TERMINAL_PROMPT=0 docuwaves-docuwaves-1 \
+              git ls-remote "http://$token@forgejo:3000/docuwaves/docs-content.git" refs/heads/main | cut -f1)
+            echo "here $here, in Forgejo $there"; test -n "$here" && test "$here" = "$there"
+          }
+          # The channel is "latest" by now; this is about the image built here.
+          sudo sed -i 's/^DOCUWAVES_IMAGE=.*/DOCUWAVES_IMAGE=docuwaves:ci/' /opt/docuwaves/.env
+          sudo docuwaves forgejo install > forgejo.log || { cat forgejo.log; exit 1; }
+          sudo docuwaves forgejo
+          pushed
+          curl -fsS http://localhost:3000/api/healthz >/dev/null
+          pw=$(sudo docuwaves forgejo password | grep -o '[^ ]*$'); echo "::add-mask::$pw"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -u "docuwaves:$pw" http://localhost:3000/api/v1/user)" = 200
+          # Nothing for strangers: the repository is private, sign-up is off.
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/docuwaves/docs-content)" != 200
+          sudo docuwaves backup
+          sudo docuwaves restore "$(sudo sh -c 'ls -1t /opt/docuwaves/backups/*.tar.gz | head -n 1')" --yes
+          pushed
+          if [ "${{ matrix.mode }}" = proxy ]; then
+            sudo docuwaves forgejo domain git.localhost
+            for _ in $(seq 20); do curl -fsSk --resolve git.localhost:443:127.0.0.1 -o /dev/null https://git.localhost/user/login && break; sleep 1; done
+            curl -fsSk --resolve git.localhost:443:127.0.0.1 -o /dev/null https://git.localhost/user/login
+            curl -fsS "$BASE/health"
+          fi
+          sudo docker stats --no-stream
+          sudo docuwaves forgejo remove --yes
+          curl -fsS "$BASE/health"
+          sudo test -d /opt/docuwaves/forgejo/data/git
+
       - name: A second install refuses
         run: |
           if sudo DOCUWAVES_SKIP_PULL=1 sh installer/install.sh --yes --image docuwaves:ci; then exit 1; fi
@@ -189,10 +225,16 @@ jobs:
           test -z "$(sudo sh -c 'ls -d /tmp/docuwaves-setup.* 2>/dev/null')"
           sudo test ! -e /opt/docuwaves/.unfinished
           sudo docuwaves users | grep -q '^test-wizard'
+      - name: The first page is in Forgejo, too
+        run: |
+          sudo docuwaves forgejo
+          sudo docker exec -u git docuwaves-forgejo-1 git -C /data/git/repositories/docuwaves/docs-content.git \
+            ls-tree -r --name-only main | grep handbook
+          sudo docker stats --no-stream
       - name: Logs on failure
         if: failure()
         run: |
-          sed 's/[0-9a-f]\{32\}/***/g' install.log || true
+          sed 's/[0-9a-f]\{32\}/***/g; s/Password .*/Password ***/' install.log || true
           sudo docker compose -f /opt/docuwaves/compose.yml logs --tail 100 || true
 
   distros:

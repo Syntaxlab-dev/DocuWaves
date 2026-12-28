@@ -123,6 +123,7 @@ input[type="text"] {
 .note.ok { background: var(--success-soft); color: var(--success); }
 .note.warn { background: var(--warning-soft); color: var(--warning); }
 .note.bad { background: var(--danger-soft); color: var(--danger); }
+.note a { color: inherit; }
 .note p:last-child { margin: 0; }
 .note strong { display: block; }
 
@@ -138,10 +139,11 @@ ol.how { padding-left: 22px; margin: 16px 0 0; display: grid; gap: 12px; }
 
 .tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .tasks li { display: flex; gap: 14px; align-items: center; padding: 11px 4px; color: var(--muted); }
-.tasks li.running, .tasks li.done, .tasks li.failed { color: var(--ink); }
+.tasks li.running, .tasks li.done, .tasks li.failed, .tasks li.skipped { color: var(--ink); }
 .tasks .mark { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--border); display: grid; place-items: center; font-size: 13px; font-weight: 700; }
 .tasks .running .mark { border-color: var(--accent-soft); border-top-color: var(--accent); animation: spin 0.9s linear infinite; }
 .tasks .done .mark { border-color: var(--success); background: var(--success); color: var(--surface); }
+.tasks .skipped .mark { border-color: var(--warning); color: var(--warning); }
 .tasks .failed .mark { border-color: var(--danger); background: var(--danger); color: var(--surface); }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .tasks .running .mark { animation-duration: 4s; } }

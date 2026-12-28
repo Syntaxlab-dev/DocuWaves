@@ -8,7 +8,7 @@ installed, with one directory shared between the two (WIZARD_DIR):
     connected    here -> installer   exists once a browser has opened the link
     answers      here -> installer   KEY=VALUE lines, written once, at the end
     deploy_key   here -> installer   the SSH key for the content remote, if any
-    progress     installer -> here   one "<step> <running|done|failed> [text]"
+    progress     installer -> here   one "<step> <running|done|skipped|failed> [text]"
                                      line per change
 
 That directory is ALL this process can touch: no Docker socket, no
@@ -128,6 +128,16 @@ def clean_answers(body: dict, has_key: bool) -> dict[str, str]:
     repo = clean_repo(body["repo"]) if body.get("repo") else ""
     if repo and not has_key:
         raise Refused("key_missing")
+    # A Git server of one's own instead: Forgejo, installed next to
+    # DocuWaves. Next to a DocuWaves with a domain it needs one as well.
+    forgejo = bool(body.get("forgejo"))
+    git_domain = ""
+    if forgejo and repo:
+        raise Refused("repo_invalid")
+    if forgejo and (mode == "domain" or (mode == "proxy" and body.get("git_domain"))):
+        git_domain = clean_domain(body.get("git_domain"))
+        if git_domain == domain:
+            raise Refused("git_domain_same")
     channel = body.get("channel", "stable")
     if channel not in ("stable", "latest"):
         raise Refused("channel_invalid")
@@ -135,6 +145,8 @@ def clean_answers(body: dict, has_key: bool) -> dict[str, str]:
         "MODE": mode,
         "DOMAIN": domain,
         "REPO_URL": repo,
+        "FORGEJO": "1" if forgejo else "0",
+        "GIT_DOMAIN": git_domain,
         "CHANNEL": channel,
         "BACKUP": "1" if body.get("backup", True) else "0",
     }

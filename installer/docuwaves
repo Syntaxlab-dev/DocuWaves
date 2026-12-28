@@ -11,6 +11,8 @@
 #   Caddyfile     the HTTPS proxy, when there is one
 #   data/         the content repository, the database, the session secret
 #   backups/      what `docuwaves backup` writes
+#   forgejo.yml   the Git server, when one was installed too (see forgejo)
+#   forgejo/      its data
 #   offsite.env   where backups are also copied to, if anywhere (see offsite)
 set -euo pipefail
 
@@ -47,7 +49,8 @@ usage() {
 ${BOLD}docuwaves${RESET} -- manage the DocuWaves instance in $DIR
 
   status                    what is running, which version, where
-  logs [docuwaves|caddy]    follow the logs (Ctrl+C to stop)
+  logs [docuwaves|caddy|forgejo]
+                            follow the logs (Ctrl+C to stop)
   update                    back up, pull the newest image of the channel,
                             restart -- and roll back if it does not come up
   backup                    write an archive to $DIR/backups (keeps $KEEP)
@@ -58,6 +61,9 @@ ${BOLD}docuwaves${RESET} -- manage the DocuWaves instance in $DIR
   reset-password <user>     set an account's password
   users                     list the accounts
   domain <name>|--none      serve on a domain with HTTPS, or on plain port 80
+  forgejo [install|domain|password|remove]
+                            your own Git server next to DocuWaves, which
+                            pushes every change to it
   channel [stable|latest|1.2|1.2.3]
                             show or change which image updates follow
   uninstall [--purge] [--yes]
@@ -80,11 +86,17 @@ need_install() {
 }
 
 compose() {
-  docker compose --project-directory "$DIR" -f "$DIR/compose.yml" "$@"
+  local files=(-f "$DIR/compose.yml")
+  [[ -f $DIR/forgejo.yml ]] && files+=(-f "$DIR/forgejo.yml")
+  docker compose --project-directory "$DIR" "${files[@]}" "$@"
 }
 
+# Not `... | grep -q`: grep leaves at the first match, Compose then dies of
+# the closed pipe, and with pipefail a service that is there counts as absent.
 has_service() {
-  compose config --services 2>/dev/null | grep -qx "$1"
+  local services
+  services=$(compose config --services 2>/dev/null || true)
+  [[ $'\n'$services$'\n' == *$'\n'"$1"$'\n'* ]]
 }
 
 # A value from .env -- the last assignment wins, as it does for Compose.
@@ -113,6 +125,16 @@ env_set() {
   mv "$tmp" "$DIR/.env"
 }
 
+# Remove lines from .env.
+env_unset() {
+  local key tmp
+  tmp=$(mktemp "$DIR/.env.XXXXXX")
+  chmod 600 "$tmp"
+  cat "$DIR/.env" >"$tmp"
+  for key in "$@"; do sed -i "/^$key=/d" "$tmp"; done
+  mv "$tmp" "$DIR/.env"
+}
+
 # Whether two files have the same content -- with coreutils alone, since
 # cmp (diffutils) is not on every minimal system.
 same_content() {
@@ -120,12 +142,12 @@ same_content() {
 }
 
 container() {
-  compose ps -q docuwaves 2>/dev/null || true
+  compose ps -q "${1:-docuwaves}" 2>/dev/null || true
 }
 
 health() {
   local id
-  id=$(container)
+  id=$(container "${1:-docuwaves}")
   [[ -n $id ]] || {
     echo "stopped"
     return
@@ -134,11 +156,11 @@ health() {
 }
 
 # Waits until the container's own health check passes (it asks /health,
-# which needs the database), up to $1 seconds.
+# which needs the database), up to $1 seconds. $2: another service.
 wait_healthy() {
   local limit=${1:-180} waited=0 state
   while ((waited < limit)); do
-    state=$(health)
+    state=$(health "${2:-docuwaves}")
     [[ $state == healthy ]] && return 0
     [[ $state == unhealthy || $state == exited || $state == dead ]] && return 1
     sleep 3
@@ -215,6 +237,9 @@ cmd_status() {
     caddy_state=$(docker inspect -f '{{.State.Status}}' "$(compose ps -q caddy 2>/dev/null)" 2>/dev/null || echo stopped)
     say "  proxy     caddy, $caddy_state"
   fi
+  if has_service forgejo; then
+    say "  forgejo   $(health forgejo), $(env_get FORGEJO_URL)"
+  fi
   say "  data      $(du -sh "$DIR/data" 2>/dev/null | cut -f1)"
   local last
   # shellcheck disable=SC2012 # our own file names: docuwaves-<date>-<time>.tar.gz
@@ -288,11 +313,24 @@ cmd_backup() {
 
   cp "$DIR/.env" "$DIR/compose.yml" "$work/"
   [[ -f $DIR/Caddyfile ]] && cp "$DIR/Caddyfile" "$work/"
+
+  # Forgejo: its repositories and settings as files, its database as a
+  # consistent copy, like DocuWaves' own above.
+  local sources=(data)
+  if [[ -f $DIR/forgejo.yml && -f $DIR/forgejo/data/gitea/gitea.db ]]; then
+    cp "$DIR/forgejo.yml" "$work/"
+    forgejo_snapshot || die "Could not copy Forgejo's database; nothing was written."
+    mv "$DIR/forgejo/data/gitea/backup-snapshot.db" "$work/forgejo.sqlite"
+    sources+=(forgejo)
+    excludes+=(--exclude='forgejo/data/gitea/gitea.db*' --exclude='forgejo/data/ssh')
+    local cache
+    for cache in sessions log indexers queues tmp; do excludes+=(--exclude="forgejo/data/gitea/$cache"); done
+  fi
   printf 'image=%s\nversion=%s\ncreated=%s\n' "$(env_get DOCUWAVES_IMAGE)" \
     "$(image_version "$(env_get DOCUWAVES_IMAGE)")" "$stamp" >"$work/BACKUP-INFO"
 
   tar -czf "$archive.partial" "${excludes[@]}" --exclude='data/.backup-snapshot.db' \
-    -C "$DIR" data -C "$work" .
+    -C "$DIR" "${sources[@]}" -C "$work" .
   mv "$archive.partial" "$archive"
   chmod 600 "$archive"
 
@@ -652,6 +690,22 @@ cmd_restore() {
   if [[ -f $work/postgres.sql ]]; then
     warn "The archive holds a PostgreSQL dump (postgres.sql); load it with psql -- it is not applied automatically."
   fi
+  if [[ -d $work/forgejo && -f $DIR/forgejo.yml ]]; then
+    compose stop forgejo >/dev/null 2>&1
+    mv "$DIR/forgejo" "$DIR/forgejo.before-restore-$stamp"
+    mv "$work/forgejo" "$DIR/forgejo"
+    cp "$work/forgejo.sqlite" "$DIR/forgejo/data/gitea/gitea.db"
+    chown -R 1000:1000 "$DIR/forgejo/data/gitea" "$DIR/forgejo/data/git"
+    compose up -d forgejo >/dev/null 2>&1
+    # The token in .env belongs to the database from before.
+    if wait_healthy 180 forgejo && forgejo_token; then
+      ok "Forgejo restored. Its accounts and passwords are the ones from the backup."
+    else
+      warn "Forgejo did not come back as it should; see: docuwaves logs forgejo"
+    fi
+  elif [[ -d $work/forgejo ]]; then
+    warn "The backup also holds a Forgejo, but none is installed here. To get it back too: docuwaves forgejo install, then restore again."
+  fi
   rm -rf "$work"
   compose up -d >/dev/null
   if wait_healthy 180; then
@@ -682,6 +736,9 @@ cmd_update() {
       docker pull -q "$image" >/dev/null
     fi || die "Could not pull $image. Nothing changed."
     if has_service caddy; then compose pull -q caddy >/dev/null 2>&1 || true; fi
+    if has_service forgejo; then
+      compose pull -q forgejo >/dev/null 2>&1 || warn "Could not look for a newer Forgejo; it stays as it is."
+    fi
   fi
   new=$(docker image inspect -f '{{.Id}}' "$image")
   if [[ -n $old && $old == "$new" && ${DOCUWAVES_SKIP_PULL:-0} != 1 ]]; then
@@ -749,6 +806,7 @@ cmd_domain() {
     name=${name#http://}
     name=${name%%/*}
     [[ $name =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] || die "$name does not look like a domain name."
+    [[ https://$name != "$(env_get FORGEJO_URL)" ]] || die "$name is where Forgejo is. DocuWaves needs a name of its own."
     env_set DOCUWAVES_SITE "$name"
     env_set PUBLIC_BASE_URL "https://$name"
   fi
@@ -756,6 +814,332 @@ cmd_domain() {
   wait_healthy 120 || warn "DocuWaves is not healthy yet; see: docuwaves logs"
   ok "Now serving at $(address)"
   [[ $name == --none ]] || say "${DIM}The certificate is fetched on the first request; that needs $name to point at this server and ports 80 and 443 to be open.${RESET}"
+  if has_service forgejo && [[ $name != --none && $(env_get FORGEJO_URL) == http://* ]]; then
+    say "Forgejo is still at $(env_get FORGEJO_URL), without encryption. Give it a domain too: docuwaves forgejo domain git.example.com"
+  fi
+}
+
+# ---- forgejo ----
+#
+# A Git server of one's own (https://forgejo.org) in the same Compose
+# project: DocuWaves pushes to it over the internal network, people open it
+# at a domain of its own through Caddy, or at a port where there is none.
+# Everything specific to it is in forgejo.yml, FORGEJO_* in .env, forgejo/
+# and, with a domain, one marked block in the Caddyfile.
+
+# 15 is the long-term version, with fixes until July 2027.
+FORGEJO_TAG=15
+FORGEJO_USER=docuwaves
+FORGEJO_REPO=docs-content
+FORGEJO_INTERNAL=http://forgejo:3000
+
+forgejo_usage() {
+  cat <<EOF
+Usage:
+  docuwaves forgejo                       whether it runs, and where
+  docuwaves forgejo install [git.example.com]
+                                          install it and connect DocuWaves
+  docuwaves forgejo domain <name>|--none  serve it on a domain, or on a port
+  docuwaves forgejo password              set a new password for "$FORGEJO_USER"
+  docuwaves forgejo remove [--yes]        stop it; its data stays in $DIR/forgejo
+EOF
+}
+
+port_in_use() { # from the kernel's list, state 0A = listening
+  cat /proc/net/tcp /proc/net/tcp6 2>/dev/null |
+    awk -v port=":$(printf '%04X' "$1")" '$4 == "0A" && substr($2, length($2) - 4) == port { hit = 1 } END { exit !hit }'
+}
+
+forgejo_check_domain() {
+  local name=$1 site
+  [[ $name =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] || die "$name does not look like a domain name."
+  site=$(env_get PUBLIC_BASE_URL)
+  [[ https://$name != "$site" && $name != "$(env_get DOCUWAVES_SITE)" ]] ||
+    die "$name is where DocuWaves itself is. Forgejo needs a name of its own, for example git.example.com."
+}
+
+# Writes everything that depends on where Forgejo is reached: $1 is its
+# domain, or empty.
+forgejo_place() {
+  local domain=$1 listen="" host port ports=""
+  if [[ -z $domain ]] || ! has_service caddy; then
+    listen=$(env_get FORGEJO_LISTEN)
+    if [[ -z $listen ]]; then
+      if has_service caddy; then
+        host=0.0.0.0
+      else
+        host=$(env_get DOCUWAVES_LISTEN)
+        host=${host%:*}
+      fi
+      port=3000
+      while port_in_use "$port"; do
+        port=$((port + 1))
+        ((port < 3100)) || die "No free port between 3000 and 3099 for Forgejo."
+      done
+      listen="$host:$port"
+    fi
+    ports=$'    ports:\n      - "${FORGEJO_LISTEN}:3000"\n'
+    env_set FORGEJO_LISTEN "$listen"
+  else
+    env_unset FORGEJO_LISTEN
+  fi
+  if [[ -n $domain ]]; then
+    env_set FORGEJO_URL "https://$domain"
+  elif [[ $listen == 0.0.0.0:* ]]; then
+    env_set FORGEJO_URL "http://$(hostname -I 2>/dev/null | awk '{print $1}'):${listen##*:}"
+  else
+    env_set FORGEJO_URL "http://$listen"
+  fi
+
+  {
+    cat <<'EOF'
+# Forgejo, the Git server next to DocuWaves. Written by `docuwaves forgejo`,
+# which also overwrites it; its address and image are in .env.
+services:
+  forgejo:
+    image: ${FORGEJO_IMAGE}
+    restart: unless-stopped
+    env_file: ./forgejo/forgejo.env
+    environment:
+      USER_UID: "1000"
+      USER_GID: "1000"
+      FORGEJO__server__ROOT_URL: ${FORGEJO_URL}/
+      # DocuWaves pushes over HTTP, and so can everybody else.
+      FORGEJO__server__DISABLE_SSH: "true"
+      FORGEJO__security__INSTALL_LOCK: "true"
+      FORGEJO__security__REVERSE_PROXY_TRUSTED_PROXIES: 127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+      # No accounts for strangers, and nothing to see without one.
+      FORGEJO__service__DISABLE_REGISTRATION: "true"
+      FORGEJO__service__REQUIRE_SIGNIN_VIEW: "true"
+      FORGEJO__server__LANDING_PAGE: login
+      FORGEJO__openid__ENABLE_OPENID_SIGNIN: "false"
+      # Cookies are shared between the ports of one address.
+      FORGEJO__session__COOKIE_NAME: forgejo_session
+      # Small: this often shares a server with 1 GB of memory.
+      FORGEJO__indexer__ISSUE_INDEXER_TYPE: db
+      FORGEJO__actions__ENABLED: "false"
+      FORGEJO__packages__ENABLED: "false"
+      FORGEJO__log__LEVEL: Warn
+      GOMEMLIMIT: 160MiB
+    # If something has to give, it is Forgejo and not the documentation.
+    mem_limit: 384m
+    volumes:
+      - ./forgejo/data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:3000/api/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+      start_interval: 2s
+EOF
+    printf '%s' "$ports"
+  } >"$DIR/forgejo.yml"
+
+  if has_service caddy; then
+    # In place, not by mv: the container has this very file mounted.
+    local caddyfile
+    caddyfile=$(sed '/^# forgejo: begin/,/^# forgejo: end/d' "$DIR/Caddyfile")
+    {
+      printf '%s\n' "$caddyfile"
+      if [[ -n $domain ]]; then
+        printf '# forgejo: begin (managed by: docuwaves forgejo)\n%s {\n\treverse_proxy forgejo:3000\n}\n# forgejo: end\n' "$domain"
+      fi
+    } >"$DIR/Caddyfile"
+  fi
+}
+
+# Applies the Caddyfile, if Caddy runs (during the installation it does not).
+forgejo_reload_caddy() {
+  has_service caddy && [[ -n $(container caddy) ]] || return 0
+  compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 ||
+    compose restart caddy >/dev/null 2>&1 ||
+    warn "Caddy did not take the new settings; see: docuwaves logs caddy"
+}
+
+forgejo_admin() {
+  compose exec -T -u git forgejo forgejo admin user "$@"
+}
+
+forgejo_new_password() {
+  head -c 32 /dev/urandom | base64 | tr -d '/+=\n' | head -c 24
+}
+
+forgejo_snapshot() {
+  docker run --rm --network none --user 1000:1000 -v "$DIR/forgejo/data/gitea:/db" \
+    --entrypoint python "$(env_get DOCUWAVES_IMAGE)" -c '
+import os, sqlite3
+if os.path.exists("/db/backup-snapshot.db"):
+    os.remove("/db/backup-snapshot.db")
+source, target = sqlite3.connect("/db/gitea.db"), sqlite3.connect("/db/backup-snapshot.db")
+source.backup(target)
+target.close()'
+}
+
+# A new token for DocuWaves, into .env. It may read and write repositories,
+# nothing else.
+forgejo_token() {
+  local token
+  token=$(forgejo_admin generate-access-token --username "$FORGEJO_USER" --token-name "docuwaves-$(date -u +%Y%m%d%H%M%S)" \
+    --scopes write:repository --raw 2>/dev/null | grep -oE '[0-9a-f]{40}' | tail -n 1) || return 1
+  env_set CONTENT_REPO_TOKEN "$token"
+}
+
+cmd_forgejo() {
+  need_install
+  local command=${1:-status}
+  shift || true
+  case $command in
+    status)
+      if has_service forgejo; then
+        say "Forgejo is $(health forgejo), at $(env_get FORGEJO_URL)"
+        say "  account    $FORGEJO_USER ${DIM}(new password: docuwaves forgejo password)${RESET}"
+        say "  content    $(env_get FORGEJO_URL)/$FORGEJO_USER/$FORGEJO_REPO"
+      else
+        say "No Forgejo here. It gives your content a Git server of its own on this server: docuwaves forgejo install git.example.com"
+      fi
+      ;;
+    install) need_root forgejo install && forgejo_install "$@" ;;
+    domain) need_root forgejo domain && forgejo_domain "$@" ;;
+    password)
+      need_root forgejo password
+      has_service forgejo || die "Forgejo is not installed."
+      local password
+      password=$(forgejo_new_password)
+      forgejo_admin change-password --username "$FORGEJO_USER" --password "$password" --must-change-password=false >/dev/null ||
+        die "Forgejo did not take the new password; see: docuwaves logs forgejo"
+      ok "New password for $FORGEJO_USER at $(env_get FORGEJO_URL): ${BOLD}$password${RESET}"
+      ;;
+    remove) need_root forgejo remove && forgejo_remove "$@" ;;
+    *)
+      forgejo_usage >&2
+      exit 2
+      ;;
+  esac
+}
+
+forgejo_install() {
+  local domain=${1:-} url password image status
+  has_service forgejo && [[ $(env_get CONTENT_REPO_URL) == "$FORGEJO_INTERNAL"/* ]] &&
+    die "Forgejo is already installed: $(env_get FORGEJO_URL)"
+  domain=${domain#http*://}
+  domain=${domain%%/*}
+  [[ -z $domain ]] || forgejo_check_domain "$domain"
+  url=$(env_get CONTENT_REPO_URL)
+  [[ -z $url ]] ||
+    die "The content already goes to $url, and DocuWaves pushes to one repository. To use Forgejo instead, first remove the CONTENT_REPO_ lines from $DIR/.env."
+
+  image=${FORGEJO_IMAGE:-}
+  if [[ -z $image ]]; then
+    # The second one is Forgejo's own mirror.
+    for image in "codeberg.org/forgejo/forgejo:$FORGEJO_TAG" "data.forgejo.org/forgejo/forgejo:$FORGEJO_TAG" ""; do
+      [[ -n $image ]] || die "Could not download Forgejo. Nothing changed."
+      say "Getting Forgejo ($image) ..."
+      if [[ ${DOCUWAVES_SKIP_PULL:-0} == 1 ]] && docker image inspect "$image" >/dev/null 2>&1; then break; fi
+      if [[ -t 1 && $QUIET == 0 ]]; then
+        docker pull "$image" && break
+      else
+        docker pull -q "$image" >/dev/null && break
+      fi
+    done
+  fi
+
+  mkdir -p "$DIR/forgejo/data"
+  if [[ ! -f $DIR/forgejo/forgejo.env ]]; then
+    (umask 077 && printf '# Encrypts secrets in Forgejo'"'"'s database: keep it together with data/.\nFORGEJO__security__SECRET_KEY=%s\n' \
+      "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')" >"$DIR/forgejo/forgejo.env")
+  fi
+  env_set FORGEJO_IMAGE "$image"
+  # So that a plain `docker compose` in $DIR sees both files, too.
+  env_set COMPOSE_FILE compose.yml:forgejo.yml
+  forgejo_place "$domain"
+  compose up -d forgejo >/dev/null 2>&1 || die "Forgejo could not be started; see: docuwaves logs forgejo"
+  wait_healthy 180 forgejo || die "Forgejo did not come up healthy; see: docuwaves logs forgejo. To try again: docuwaves forgejo install"
+
+  # The account may be there from an earlier installation; then it only gets
+  # the new password.
+  password=${FORGEJO_PASSWORD:-$(forgejo_new_password)}
+  if forgejo_admin list 2>/dev/null | awk -v user="$FORGEJO_USER" '$2 == user { hit = 1 } END { exit !hit }'; then
+    forgejo_admin change-password --username "$FORGEJO_USER" --password "$password" --must-change-password=false >/dev/null
+  else
+    forgejo_admin create --admin --username "$FORGEJO_USER" --password "$password" --email "$FORGEJO_USER@localhost.localdomain" \
+      --must-change-password=false >/dev/null
+  fi || die "Forgejo's account could not be created; see: docuwaves logs forgejo"
+  # curl takes the password from its stdin, out of the process list.
+  status=$(printf 'user = "%s:%s"\n' "$FORGEJO_USER" "$password" |
+    compose exec -T forgejo curl -sS -K - -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+      -d "{\"name\":\"$FORGEJO_REPO\",\"private\":true,\"default_branch\":\"main\",\"description\":\"The content of DocuWaves\"}" \
+      http://localhost:3000/api/v1/user/repos)
+  [[ $status == 201 || $status == 409 ]] || die "The repository in Forgejo could not be created (HTTP $status)."
+  forgejo_token || die "Forgejo gave out no token for DocuWaves; see: docuwaves logs forgejo"
+  env_set CONTENT_REPO_URL "$FORGEJO_INTERNAL/$FORGEJO_USER/$FORGEJO_REPO.git"
+  forgejo_reload_caddy
+
+  # During the installation DocuWaves has not been started yet.
+  if [[ -n $(container) ]]; then
+    compose up -d >/dev/null 2>&1
+    wait_healthy 180 || die "DocuWaves did not come up healthy; see: docuwaves logs"
+  fi
+  ok "Forgejo runs at $(env_get FORGEJO_URL), and DocuWaves pushes every change to it"
+  if [[ -z ${FORGEJO_PASSWORD:-} ]]; then
+    say "  account    $FORGEJO_USER"
+    say "  password   ${BOLD}$password${RESET}   ${DIM}(shown only now; a new one: docuwaves forgejo password)${RESET}"
+    forgejo_reach_hint
+  fi
+}
+
+forgejo_reach_hint() {
+  local url listen
+  url=$(env_get FORGEJO_URL)
+  listen=$(env_get FORGEJO_LISTEN)
+  if ! has_service caddy; then
+    say "Forward your web server to $listen, the same way as for DocuWaves."
+  elif [[ -n $listen ]]; then
+    say "${YELLOW}Without encryption.${RESET} Port ${listen##*:} must be open in the firewall. With a domain instead: docuwaves forgejo domain git.example.com"
+  else
+    say "${DIM}${url#https://} must point at this server; the certificate is fetched on the first visit.${RESET}"
+  fi
+}
+
+forgejo_domain() {
+  local name=${1:-}
+  has_service forgejo || die "Forgejo is not installed. To install it: docuwaves forgejo install git.example.com"
+  [[ -n $name ]] || die "Usage: docuwaves forgejo domain <git.example.com>   or   docuwaves forgejo domain --none"
+  if [[ $name == --none ]]; then
+    name=""
+  else
+    name=${name#http*://}
+    name=${name%%/*}
+    forgejo_check_domain "$name"
+  fi
+  forgejo_place "$name"
+  compose up -d forgejo >/dev/null 2>&1
+  wait_healthy 120 forgejo || warn "Forgejo is not healthy yet; see: docuwaves logs forgejo"
+  forgejo_reload_caddy
+  ok "Forgejo is now at $(env_get FORGEJO_URL)"
+  forgejo_reach_hint
+}
+
+forgejo_remove() {
+  has_service forgejo || die "Forgejo is not installed."
+  if [[ ${1:-} != --yes ]]; then
+    local answer
+    read -r -p "Stop Forgejo? DocuWaves keeps its content, on this server only. $DIR/forgejo stays. [y/N] " answer </dev/tty
+    [[ $answer == [yY]* ]] || die "Nothing changed."
+  fi
+  if [[ $(env_get CONTENT_REPO_URL) == "$FORGEJO_INTERNAL"/* ]]; then env_unset CONTENT_REPO_URL CONTENT_REPO_TOKEN; fi
+  if has_service caddy; then
+    local caddyfile
+    caddyfile=$(sed '/^# forgejo: begin/,/^# forgejo: end/d' "$DIR/Caddyfile")
+    printf '%s\n' "$caddyfile" >"$DIR/Caddyfile"
+    forgejo_reload_caddy
+  fi
+  compose rm -sf forgejo >/dev/null 2>&1
+  rm -f "$DIR/forgejo.yml"
+  env_unset COMPOSE_FILE FORGEJO_IMAGE FORGEJO_URL FORGEJO_LISTEN
+  compose up -d >/dev/null 2>&1
+  wait_healthy 180 || warn "DocuWaves is not healthy yet; see: docuwaves logs"
+  ok "Forgejo is stopped. Its repositories and accounts are still in $DIR/forgejo; docuwaves forgejo install brings them back."
 }
 
 cmd_channel() {
@@ -836,6 +1220,7 @@ main() {
     reset-password) cmd_reset_password "$@" ;;
     users) cmd_users ;;
     domain) cmd_domain "$@" ;;
+    forgejo) cmd_forgejo "$@" ;;
     channel) cmd_channel "$@" ;;
     uninstall) cmd_uninstall "$@" ;;
     version | --version) cmd_version ;;

@@ -4,126 +4,68 @@ published: true
 title: Forgejo on the same server
 ---
 
-DocuWaves keeps your documentation in a Git repository. Without a remote, that repository has only one copy, on the server. A Git host gives it a second copy, a place to browse the files, and a way for others to send changes as pull requests.
+DocuWaves keeps your documentation in a Git repository. A Git host gives that repository a place to browse the files, to see who changed what, and for others to send changes as pull requests. If you would rather not use GitHub or GitLab, [Forgejo](https://forgejo.org) is a small, free Git host that runs on your own server, next to DocuWaves.
 
-If you would rather not use GitHub or GitLab, [Forgejo](https://forgejo.org) is a small, free Git host you can run yourself. This page puts it on the same server as an instance set up by the [installer](/p/docuwaves/pages/installing-with-the-installer). It shares that instance's Caddy, so it gets HTTPS too.
+The [installer](/p/docuwaves/pages/installing-with-the-installer) sets it up for you, connected and ready:
 
-What you end up with:
-
-- `docs.example.com`: DocuWaves, as before;
+- `docs.example.com`: DocuWaves;
 - `git.example.com`: Forgejo, where the content repository lives;
 - DocuWaves pushes every save to Forgejo over the server's internal Docker network, which never leaves the machine.
 
 > [!NOTE]
 > A second copy **on the same server** protects against mistakes, not against losing the server. Keep copying the backups somewhere else (see [The docuwaves command](/p/docuwaves/pages/the-docuwaves-command#backup)).
 
-## 1. A DNS record
+## With a new installation
 
-Point `git.example.com` at the server, the same way as the documentation's domain.
+In the wizard, choose **Also in my own Git server** at the *Content* step. With a domain for your docs, Forgejo needs a second one, for example `git.example.com`, that points at the same server.
 
-## 2. Start Forgejo
+When the installer has finished, it shows Forgejo's address, the account `docuwaves` and its password **in the terminal**. The password is shown only once.
 
-Create `/opt/forgejo/compose.yml`:
+From a script: `--forgejo`, or `--git-domain git.example.com`.
 
-```yaml
-name: forgejo
-
-services:
-  forgejo:
-    image: codeberg.org/forgejo/forgejo:16
-    restart: unless-stopped
-    environment:
-      USER_UID: "1000"
-      USER_GID: "1000"
-      FORGEJO__server__ROOT_URL: https://git.example.com/
-      FORGEJO__server__DISABLE_SSH: "true"
-      FORGEJO__service__DISABLE_REGISTRATION: "true"
-    volumes:
-      - ./data:/data
-    networks:
-      - docuwaves
-
-# DocuWaves' network, so that its Caddy can reach Forgejo, and DocuWaves
-# can push to it, by the name "forgejo".
-networks:
-  docuwaves:
-    name: docuwaves_default
-    external: true
-```
-
-Then start it:
+## In an existing installation
 
 ```bash
-cd /opt/forgejo && sudo docker compose up -d
+sudo docuwaves update
+sudo docuwaves forgejo install git.example.com
 ```
 
-`DISABLE_REGISTRATION` keeps strangers from creating accounts. You add accounts yourself, as Forgejo's administrator. SSH is off because nothing here needs it: DocuWaves pushes over HTTP, and so can you.
+This downloads Forgejo, creates the account and an empty private repository, and connects DocuWaves, which then pushes its whole history there. Without a domain, Forgejo is at the server's address on port 3000, without encryption.
 
-## 3. Let Caddy serve it
+DocuWaves pushes to one repository. If yours already goes to GitHub or elsewhere, the command says so and changes nothing. Remove the `CONTENT_REPO_` lines from `/opt/docuwaves/.env` first.
 
-Add a second block to `/opt/docuwaves/Caddyfile`, below the one that is there:
-
-```
-git.example.com {
-	reverse_proxy forgejo:3000
-}
-```
-
-Reload Caddy:
+## Running it
 
 ```bash
-cd /opt/docuwaves && sudo docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+sudo docuwaves forgejo                          # whether it runs, and where
+sudo docuwaves forgejo domain git.example.com   # give it a domain, or another one
+sudo docuwaves forgejo password                 # a new password for the account
+sudo docuwaves logs forgejo                     # its log
+sudo docuwaves forgejo remove                   # stop it; its data stays
 ```
 
-Caddy fetches the certificate for `git.example.com` on the first visit. `docuwaves update` never touches the Caddyfile, so the block stays.
+- **Updates:** `docuwaves update` also fetches Forgejo's fixes. It stays on version 15, the long-term version.
+- **Backups:** `docuwaves backup` includes Forgejo with its accounts, repositories and pull requests, and `docuwaves restore` brings it back.
+- **More accounts:** sign in as `docuwaves` and add them under *Site administration → Identity & access → User accounts*. Strangers cannot sign up, and see nothing without an account.
+- **Git access:** over HTTPS. SSH is switched off, because DocuWaves does not need it.
+- **Changes made in Forgejo** arrive in DocuWaves within five minutes, or right away with *Sync now*. See [Editing in Git](/p/docuwaves/pages/editing-in-git).
 
-## 4. Set up Forgejo
+## Memory
 
-Open `https://git.example.com`. The first visit shows Forgejo's installation page:
+DocuWaves and Forgejo together run on a server with 1 GB of memory. Forgejo is limited to 384 MB, and features that need more (its own CI, the package registry, the full-text index) are switched off, so that your documentation always comes first.
 
-- **Database type:** SQLite3 is enough.
-- **Server domain** and **Forgejo base URL:** `git.example.com` and `https://git.example.com/`.
-- Under **Administrator account settings**, create your administrator.
+## Behind your own web server
 
-Then, signed in:
+Installed with `--no-proxy`, there is no Caddy. Forgejo then listens on `127.0.0.1:3000`, and your web server forwards `git.example.com` there, the same way as for DocuWaves (see [Behind a reverse proxy](/p/docuwaves/pages/behind-a-reverse-proxy)).
 
-1. **Create an empty repository**, for example `docs-content`. Do not add a README, a `.gitignore` or a licence.
-2. **Create a token:** *Settings → Applications → Generate new token*. Give it the permission **repository: Read and write**, and copy it.
+## With your own Compose file
 
-## 5. Point DocuWaves at it
-
-Add three lines to `/opt/docuwaves/.env`:
+Without the installer, run Forgejo as a service of its own, in the same Docker network as DocuWaves, and create an empty repository and a token with the permission **repository: Read and write** in it. Then point DocuWaves at it:
 
 ```bash
 CONTENT_REPO_URL=http://forgejo:3000/your-name/docs-content.git
-CONTENT_REPO_TOKEN=the-token-from-step-4
+CONTENT_REPO_TOKEN=the-token
 CONTENT_REPO_BRANCH=main
 ```
 
-Use `http://forgejo:3000`, not the public address. It is the internal network, where nothing passes over the internet, so plain HTTP is fine there.
-
-Apply it:
-
-```bash
-cd /opt/docuwaves && sudo docker compose up -d
-```
-
-On that start, DocuWaves pushes its whole history to the empty repository. From then on, every save is a commit in Forgejo. You can watch them under *Commits*. The admin area's status bar now shows **Content repo connected**.
-
-## Backups
-
-`docuwaves backup` covers DocuWaves, not Forgejo. Forgejo has its own backup command:
-
-```bash
-cd /opt/forgejo && sudo docker compose exec -u git forgejo forgejo dump -c /data/gitea/conf/app.ini -f /data/forgejo-dump.zip
-```
-
-The content repository, the part that matters, is in both backups anyway: in DocuWaves' as `content.bundle`, and in Forgejo's as the repository itself.
-
-## Updates
-
-```bash
-cd /opt/forgejo && sudo docker compose pull && sudo docker compose up -d
-```
-
-The tag `:16` follows Forgejo 16's fixes. Before you move to a new major version, read Forgejo's release notes.
+Use the container's name, not the public address: that is the internal network, where nothing passes over the internet, so plain HTTP is fine there.

@@ -114,14 +114,18 @@ def _ssh_key_path() -> Path:
 
 def _authenticated_url() -> str:
     url = settings.content_repo_url
-    if url.startswith("https://") and settings.content_repo_token:
+    scheme, separator, rest = url.partition("://")
+    if scheme in ("https", "http") and separator and settings.content_repo_token:
         # Token embedded directly in the URL -- the standard HTTPS PAT push
         # mechanism (same approach this project's own CI/deploy tooling
         # uses), scheme://<token>@host/... . Never logged: callers of this
         # module only ever see GitContentError messages, which are built
         # from git's own stderr -- git itself redacts credentials embedded
         # in a remote URL from its own error output.
-        return url.replace("https://", f"https://{settings.content_repo_token}@", 1)
+        #
+        # http:// too: that is a Forgejo in the same Docker network, reached
+        # as http://forgejo:3000 without ever leaving the machine.
+        return f"{scheme}://{settings.content_repo_token}@{rest}"
     return url
 
 
