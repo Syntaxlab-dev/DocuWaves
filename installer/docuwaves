@@ -676,7 +676,11 @@ cmd_update() {
 
   if [[ ${DOCUWAVES_SKIP_PULL:-0} != 1 ]]; then
     say "Pulling $image ..."
-    docker pull -q "$image" >/dev/null || die "Could not pull $image. Nothing changed."
+    if [[ -t 1 && $QUIET == 0 ]]; then
+      docker pull "$image" # with Docker's own progress display
+    else
+      docker pull -q "$image" >/dev/null
+    fi || die "Could not pull $image. Nothing changed."
     if has_service caddy; then compose pull -q caddy >/dev/null 2>&1 || true; fi
   fi
   new=$(docker image inspect -f '{{.Id}}' "$image")
