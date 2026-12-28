@@ -14,6 +14,7 @@ import { PublicCategory } from "@/pages/PublicCategory";
 import { PublicPage } from "@/pages/PublicPage";
 import { SearchResults } from "@/pages/SearchResults";
 import { ChangesPage } from "@/pages/ChangesPage";
+import { IndexPage } from "@/pages/IndexPage";
 import { GlossaryPage } from "@/pages/GlossaryPage";
 import { PublicLogin } from "@/pages/PublicLogin";
 import { PreviewPage } from "@/pages/PreviewPage";
@@ -49,6 +50,8 @@ const readingRoutes = [
   { path: "", element: <PublicHome /> },
   { path: "search", element: <SearchResults /> },
   { path: "changes", element: <ChangesPage /> },
+  { path: "a-z", element: <IndexPage by="letter" /> },
+  { path: "tags", element: <IndexPage by="tag" /> },
   { path: "login", element: <PublicLogin /> },
   // Above p/:projectSlug/:version in effect: a literal segment outranks a
   // parameter, and "changes" is a reserved version id (content_versions.py).

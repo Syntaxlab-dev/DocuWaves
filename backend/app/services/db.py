@@ -334,6 +334,19 @@ _SQLITE_SCHEMA = [
         UNIQUE(query, language, project_slug)
     )
     """,
+    # Searches that found something, per month (services/search_stats.py).
+    # Like search_gaps: words only, and never dropped by a rebuild.
+    """
+    CREATE TABLE IF NOT EXISTS search_stats (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        query TEXT NOT NULL,
+        language TEXT NOT NULL DEFAULT '',
+        project_slug TEXT NOT NULL DEFAULT '',
+        month TEXT NOT NULL,
+        hits INTEGER NOT NULL DEFAULT 0,
+        UNIQUE(query, language, project_slug, month)
+    )
+    """,
     # A preview link: one URL that shows one unpublished page to somebody
     # with no login here, until a date. See preview_links_store.py for what
     # this is and (at more length) what it deliberately is not.
@@ -634,6 +647,19 @@ _POSTGRES_SCHEMA = [
         first_seen TEXT NOT NULL,
         last_seen TEXT NOT NULL,
         UNIQUE(query, language, project_slug)
+    )
+    """,
+    # Searches that found something, per month (services/search_stats.py).
+    # Like search_gaps: words only, and never dropped by a rebuild.
+    """
+    CREATE TABLE IF NOT EXISTS search_stats (
+        id SERIAL PRIMARY KEY,
+        query TEXT NOT NULL,
+        language TEXT NOT NULL DEFAULT '',
+        project_slug TEXT NOT NULL DEFAULT '',
+        month TEXT NOT NULL,
+        hits INTEGER NOT NULL DEFAULT 0,
+        UNIQUE(query, language, project_slug, month)
     )
     """,
     # See the SQLite schema above for what a preview link is and why it lives

@@ -6,7 +6,15 @@ page called "Installation" exists.
 """
 import sqlite3
 
-from app.services.pages_store import _fts5_query, _pg_prefix_query
+from app.services import search_query
+
+
+def _fts5_query(raw):
+    return search_query.fts5(search_query.parse(raw))
+
+
+def _pg_prefix_query(raw):
+    return search_query.tsquery(search_query.parse(raw))
 
 
 def test_fts5_terms_are_prefixes():
@@ -41,4 +49,4 @@ def test_pg_query_keeps_only_word_characters():
 
 
 def test_pg_handles_umlauts():
-    assert _pg_prefix_query("Übersicht") == "übersicht:*"
+    assert _pg_prefix_query("Übersicht") == "(übersicht:* | uebersicht:*)"

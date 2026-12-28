@@ -28,9 +28,10 @@ import threading
 import unicodedata
 from bisect import bisect_left
 from collections import Counter
+from collections.abc import Collection
 from functools import lru_cache
 
-from app.services import db
+from app.services import db, glossary
 
 _WORD_RE = re.compile(r"\w+")
 _MIN_LENGTH = 4  # "mit", "und", "the": too short to correct without guessing
@@ -72,20 +73,20 @@ class Vocabulary:
                 continue
             # Against the whole word and against its beginning: someone who
             # has typed "instalat" so far means "installation".
-            distance = min(
-                _distance(folded, candidate, limit),
-                _distance(folded, candidate[: len(folded)], limit),
-                _distance(folded, candidate[: len(folded) + 1], limit),
+            edits = min(
+                distance(folded, candidate, limit),
+                distance(folded, candidate[: len(folded)], limit),
+                distance(folded, candidate[: len(folded) + 1], limit),
             )
-            if distance > limit:
+            if edits > limit:
                 continue
-            key = (distance, -self.words[candidate][1], candidate)
+            key = (edits, -self.words[candidate][1], candidate)
             if best is None or key < best:
                 best = key
         return self.words[best[2]][0] if best else None
 
 
-def _distance(a: str, b: str, limit: int) -> int:
+def distance(a: str, b: str, limit: int) -> int:
     """Edit distance counting an adjacent swap as one edit (optimal string
     alignment), giving up with limit+1 as soon as the answer must exceed it."""
     if abs(len(a) - len(b)) > limit:
@@ -118,7 +119,7 @@ def _fingerprint() -> tuple:
             f"SELECT COUNT(*), COALESCE(MAX(updated_at), ''), COALESCE(MAX(id), 0) FROM pages "
             f"WHERE published = {published} AND project_id NOT IN (SELECT id FROM projects WHERE private = 1)"
         ).fetchone()
-    return tuple(row)
+    return (*tuple(row), glossary.fingerprint())
 
 
 def _build() -> Vocabulary:
@@ -133,6 +134,12 @@ def _build() -> Vocabulary:
         ).fetchall()
     for title, body in rows:
         for word in _WORD_RE.findall(f"{title} {body}".lower()):
+            if _MIN_LENGTH - 1 <= len(word) <= _MAX_LENGTH and not word.isdigit():
+                counts[word] += 1
+    # What the glossary explains is a word of this site, also when a page
+    # spells it out differently. Site-wide terms and those of public projects.
+    for term in glossary.public_words():
+        for word in _WORD_RE.findall(term.lower()):
             if _MIN_LENGTH - 1 <= len(word) <= _MAX_LENGTH and not word.isdigit():
                 counts[word] += 1
     return Vocabulary(counts)
@@ -156,9 +163,11 @@ def _correct_word(folded: str) -> str | None:
     return vocab.closest(folded)
 
 
-def correct(query: str) -> str | None:
+def correct(query: str, keep: Collection[str] = ()) -> str | None:
     """The query with its misspelled words replaced, or None when there is
-    nothing to correct (or nothing close enough to correct it to)."""
+    nothing to correct (or nothing close enough to correct it to). `keep`:
+    words that are right as they are (search_query's commands, a word with a
+    synonym)."""
     words = [w for w in _WORD_RE.findall(query) if _MIN_LENGTH <= len(w) <= _MAX_LENGTH and not w.isdigit()]
     if not words:
         return None
@@ -166,6 +175,8 @@ def correct(query: str) -> str | None:
     changed = False
     corrected = query
     for word in dict.fromkeys(words):
+        if word in keep:
+            continue
         replacement = _correct_word(fold(word))
         if replacement and fold(replacement) != fold(word):
             corrected = re.sub(rf"\b{re.escape(word)}\b", replacement, corrected)

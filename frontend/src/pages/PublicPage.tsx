@@ -8,6 +8,7 @@ import { PageFeedback } from "@/components/PageFeedback";
 import { PrintSource } from "@/components/PrintSource";
 import { DocsShell } from "@/components/DocsShell";
 import { NotFound } from "@/components/NotFound";
+import { PageTags, RelatedPages } from "@/components/PageExtras";
 import { PageFooterNav } from "@/components/PageFooterNav";
 import { FeedLink } from "@/components/FeedLink";
 import { TableOfContents } from "@/components/TableOfContents";
@@ -185,6 +186,7 @@ export function PublicPage() {
           </span>
         )}
       </p>
+      <PageTags tags={data.page.meta?.tags} />
       {/* Between the title and the text, where it is read before the page
           is: what follows is not in the language that was asked for, and
           saying so plainly is the whole point -- the alternative would be
@@ -235,6 +237,7 @@ export function PublicPage() {
           />
         </div>
       )}
+      <RelatedPages project={data.project.slug} page={data.page.slug} version={version} />
       <PageFooterNav nav={nav} pageSlug={data.page.slug} lang={lang} version={version} />
       {/* Screen-invisible; the address and date a printout would otherwise
           not carry. Last in the flow so it lands at the foot of the text. */}

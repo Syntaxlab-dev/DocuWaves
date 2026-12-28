@@ -99,7 +99,7 @@
 
   function pageUrl(r) {
     var v = project && version && r.project_slug === project ? "/" + encodeURIComponent(r.version || version) : "";
-    return base + (lang ? "/" + encodeURIComponent(lang) : "") + "/p/" + encodeURIComponent(r.project_slug) + v + "/pages/" + encodeURIComponent(r.page_slug);
+    return base + (lang ? "/" + encodeURIComponent(lang) : "") + "/p/" + encodeURIComponent(r.project_slug) + v + "/pages/" + encodeURIComponent(r.page_slug) + (r.anchor ? "#" + encodeURIComponent(r.anchor) : "");
   }
 
   function build() {

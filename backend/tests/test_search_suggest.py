@@ -5,12 +5,9 @@ from collections import Counter
 from contextlib import contextmanager
 
 import pytest
-from fastapi import Response
-from starlette.requests import Request
 
-from app.routers import public_content
-from app.services import search_suggest
-from app.services.search_suggest import Vocabulary, _distance
+from app.services import search_suggest, site_search
+from app.services.search_suggest import Vocabulary, distance
 
 WORDS = Counter(
     {
@@ -32,10 +29,10 @@ def vocab(monkeypatch):
 
 class TestDistance:
     def test_a_swap_is_one_edit(self):
-        assert _distance("dokcer", "docker", 2) == 1
+        assert distance("dokcer", "docker", 2) == 1
 
     def test_gives_up_past_the_limit(self):
-        assert _distance("abcdef", "uvwxyz", 1) == 2
+        assert distance("abcdef", "uvwxyz", 1) == 2
 
 
 class TestCorrect:
@@ -86,6 +83,7 @@ def test_drafts_are_not_in_the_vocabulary(monkeypatch):
 
     monkeypatch.setattr(search_suggest.db, "get_connection", connection)
     monkeypatch.setattr(search_suggest.db, "is_postgres", lambda: False)
+    monkeypatch.setattr(search_suggest.glossary, "public_words", list)
     built = search_suggest._build()
     assert built.knows("installation")
     assert not built.knows("geheimprojekt")
@@ -93,29 +91,32 @@ def test_drafts_are_not_in_the_vocabulary(monkeypatch):
     assert not built.knows("vertraulich")
 
 
-def _request() -> Request:
-    """A plain anonymous request, no Origin: what the route sees from the site itself."""
-    return Request({"type": "http", "method": "GET", "path": "/api/public/search", "headers": []})
-
-
-class TestRoute:
+class TestSearch:
     @pytest.fixture
     def searched(self, monkeypatch):
         queries = []
 
         def search(q, **kw):
-            assert kw.get("include_private") is False  # not signed in
+            assert kw["include_private"] is False
             queries.append(q)
             return [{"title": "Installation"}] if "installation" in q else []
 
-        monkeypatch.setattr(public_content.pages_store, "search", search)
-        monkeypatch.setattr(public_content.search_suggest, "correct", lambda q: q.replace("instalation", "installation") if "instalation" in q else None)
+        monkeypatch.setattr(site_search.pages_store, "search", search)
+        monkeypatch.setattr(site_search, "_add_dates", lambda hits: None)
+        monkeypatch.setattr(site_search, "_pinned", lambda *args: [])
+        monkeypatch.setattr(site_search, "_keep", lambda parsed: set())
+        monkeypatch.setattr(
+            search_suggest, "correct",
+            lambda q, keep: q.replace("instalation", "installation") if "instalation" in q else None,
+        )
         return queries
 
     def test_the_corrected_query_is_searched_and_named(self, searched):
-        result = public_content.public_search(_request(), Response(), q="instalation", lang=None, project=None, version=None)
-        assert result == {"results": [{"title": "Installation"}], "corrected": "installation"}
+        result = site_search.run("instalation", "")
+        assert result["results"] == [{"title": "Installation"}] and result["corrected"] == "installation"
+        # What was found is what gets marked, not the typo.
+        assert result["terms"] == ["installation"]
 
     def test_a_correct_query_is_searched_once(self, searched):
-        result = public_content.public_search(_request(), Response(), q="installation", lang=None, project=None, version=None)
-        assert result["corrected"] is None and searched == ["installation"]
+        assert site_search.run("installation", "")["corrected"] is None
+        assert searched == ["installation"]

@@ -4,7 +4,8 @@
  */
 import type { SearchResult } from "@/lib/api";
 
-/** The words to mark in a snippet. Mirrors prose.terms_of() on the server,
+/** The words to mark in a snippet when the server did not say (it does since
+ *  3.0: a synonym it found is nothing the browser could know). Mirrors prose.terms_of() on the server,
  *  which is what chose the snippet's window -- if the two disagreed, the
  *  window would be built around one set of words and highlight another. */
 export function termsOf(query: string): string[] {
@@ -45,5 +46,7 @@ export function Highlighted({ text, terms }: { text: string; terms: string[] }) 
  *  carry no segment by definition. */
 export function searchResultPath(r: SearchResult, scopedProject: string, path: (p: string) => string): string {
   const segment = scopedProject && r.project_slug === scopedProject && r.version ? `/${r.version}` : "";
-  return path(`/p/${r.project_slug}${segment}/pages/${r.page_slug}`);
+  // Straight to the section that says it.
+  const section = r.anchor ? `#${encodeURIComponent(r.anchor)}` : "";
+  return path(`/p/${r.project_slug}${segment}/pages/${r.page_slug}`) + section;
 }

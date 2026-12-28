@@ -717,9 +717,12 @@ META_KEYS = (
     "image",  # picture for link previews, relative to the page like any image
     "noindex",  # true: readable, but search engines are asked to leave it out
     "aliases",  # further names (slugs) this page answers to
+    "tags",  # topics, across categories
 )
 MAX_DESCRIPTION = 300
 MAX_ALIASES = 20
+MAX_TAGS = 20
+MAX_TAG_LENGTH = 40
 
 
 def extra_from(metadata: dict) -> dict:
@@ -754,6 +757,17 @@ def page_meta(metadata: dict) -> dict:
         aliases = list(dict.fromkeys(a for a in aliases if a))[:MAX_ALIASES]
         if aliases:
             meta["aliases"] = aliases
+    raw = metadata.get("tags")
+    if isinstance(raw, list):
+        # As written, because they are shown; "Setup" and "setup" are one tag.
+        tags: dict[str, str] = {}
+        for item in raw:
+            if isinstance(item, (str, int, float)) and not isinstance(item, bool):
+                name = " ".join(str(item).split())[:MAX_TAG_LENGTH].strip()
+                if name:
+                    tags.setdefault(name.casefold(), name)
+        if tags:
+            meta["tags"] = list(tags.values())[:MAX_TAGS]
     return meta
 
 

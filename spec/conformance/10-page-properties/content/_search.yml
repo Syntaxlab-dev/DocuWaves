@@ -1,0 +1,6 @@
+synonyms:
+  - [password, passphrase]
+  - [alone]
+pins:
+  setup: /p/guide/pages/right
+  elsewhere: https://example.com/

@@ -32,7 +32,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from app.services import db
+from app.services import db, search_suggest
 from app.settings import settings
 
 MAX_QUERY_LENGTH = 100
@@ -68,7 +68,7 @@ def normalise(query: str) -> str:
     return text
 
 
-def _rate_limited(client_key: str) -> bool:
+def rate_limited(client_key: str) -> bool:
     """A script hammering the search endpoint must not be able to fill the
     list with its own words. Counted in memory only, like every other rate
     limit here; the key is never written."""
@@ -97,7 +97,7 @@ def record(query: str, language: str = "", project_slug: str = "", client_key: s
     if not is_enabled():
         return False
     text = normalise(query)
-    if not text or _rate_limited(client_key):
+    if not text or rate_limited(client_key):
         return False
     p = _placeholder()
     today = _today()
@@ -129,34 +129,67 @@ def _trim(conn) -> None:
         )
 
 
-def top(limit: int = 50) -> list[dict]:
-    """Most searched first; ties by the most recent."""
-    p = _placeholder()
+def _same_key(query: str) -> str:
+    """The same for "Proxy einrichten", "proxys einrichten" typed the other
+    way round, and an umlaut written as two letters."""
+    words = []
+    for word in re.findall(r"\w+", query):
+        word = search_suggest.fold(word)
+        for letters, letter in (("ae", "a"), ("oe", "o"), ("ue", "u"), ("ß", "ss")):
+            word = word.replace(letters, letter)
+        words.append(word)
+    return " ".join(sorted(set(words)))
+
+
+def _groups() -> list[list[tuple]]:
+    """All rows, the ones that ask for the same thing together: one missing
+    page is one line in the list, however it was typed. Most asked first."""
     with db.get_connection() as conn:
         _trim(conn)
         rows = conn.execute(
-            f"SELECT id, query, language, project_slug, hits, first_seen, last_seen FROM search_gaps "
-            f"ORDER BY hits DESC, last_seen DESC LIMIT {p}",
-            (max(1, min(limit, 500)),),
+            "SELECT id, query, language, project_slug, hits, first_seen, last_seen FROM search_gaps "
+            "ORDER BY hits DESC, last_seen DESC, id"
         ).fetchall()
+    groups: dict[tuple, list[tuple]] = {}
+    # Only keys of about the same length and beginning are compared letter by
+    # letter; every key against every other would be 25 million comparisons.
+    by_start: dict[tuple, list[str]] = {}
+    for row in rows:
+        key = _same_key(row[1]) or row[1]
+        scope = (row[2], row[3])
+        if (*scope, key) not in groups and len(key) > 5:
+            near = by_start.get((*scope, key[:3]), [])
+            key = next((k for k in near if search_suggest.distance(k, key, 1) <= 1), key)
+        if (*scope, key) not in groups:
+            by_start.setdefault((*scope, key[:3]), []).append(key)
+        groups.setdefault((*scope, key), []).append(row)
+    return sorted(groups.values(), key=lambda g: (sum(r[4] for r in g), max(r[6] for r in g)), reverse=True)
+
+
+def top(limit: int = 50) -> list[dict]:
+    """Most searched first; ties by the most recent. `also`: other ways the
+    same thing was typed, already counted in `hits`."""
     return [
         {
-            "id": r[0], "query": r[1], "language": r[2], "project_slug": r[3],
-            "hits": r[4], "first_seen": r[5], "last_seen": r[6],
+            "id": g[0][0], "query": g[0][1], "language": g[0][2], "project_slug": g[0][3],
+            "hits": sum(r[4] for r in g), "first_seen": min(r[5] for r in g), "last_seen": max(r[6] for r in g),
+            "also": [r[1] for r in g[1:]],
         }
-        for r in rows
+        for g in _groups()[: max(1, min(limit, 500))]
     ]
 
 
 def forget(gap_id: int | None = None) -> int:
-    """Removes one entry (a page now covers it), or -- with no id -- all."""
+    """Removes one entry (a page now covers it) with everything counted under
+    it, or -- with no id -- all."""
     p = _placeholder()
+    ids = [] if gap_id is None else next(([r[0] for r in g] for g in _groups() if any(r[0] == gap_id for r in g)), [])
     with db.get_connection() as conn:
         if gap_id is None:
-            cursor = conn.execute("DELETE FROM search_gaps")
-        else:
-            cursor = conn.execute(f"DELETE FROM search_gaps WHERE id = {p}", (gap_id,))
-    return cursor.rowcount
+            return conn.execute("DELETE FROM search_gaps").rowcount
+        for row_id in ids:
+            conn.execute(f"DELETE FROM search_gaps WHERE id = {p}", (row_id,))
+    return len(ids)
 
 
 def reset_rate_limits() -> None:

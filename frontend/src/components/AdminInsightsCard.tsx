@@ -151,6 +151,11 @@ export function AdminInsightsCard({
                       {gap.language && ` · ${gap.language.toUpperCase()}`}
                       {` · ${gap.last_seen}`}
                     </span>
+                    {!!gap.also?.length && (
+                      <span className="block truncate text-xs text-[var(--muted)]" title={gap.also.join(", ")}>
+                        {t("gaps.also")} {gap.also.join(", ")}
+                      </span>
+                    )}
                   </span>
                   {canWrite && (
                     <>

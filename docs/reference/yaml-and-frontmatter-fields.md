@@ -98,6 +98,7 @@ Install it like this.
 | `image` | string | *(category or project cover)* | Picture for link previews, relative to the page: `../assets/x.png` |
 | `noindex` | boolean | `false` | `true` keeps the page out of search engines. It stays readable |
 | `aliases` | list of strings | *(none)* | Further names that redirect to this page. At most 20 |
+| `tags` | list of strings | *(none)* | Topics, shown on the page and listed under `/tags`. At most 20, of 40 characters |
 | `slug` | string | *(the file name)* | Docs-as-code only: pins the page's address |
 | `draft` | boolean | `false` | Docs-as-code only: `true` keeps a synced page a draft |
 
@@ -136,6 +137,23 @@ versions:
 | `versions[].released` | date or string | `""` | An unquoted ISO date is a real YAML date; anything else is kept verbatim |
 
 An entry whose `id` is unusable, reserved (`current`, `assets`, `c`, `pages`) or duplicated is dropped and logged. See [Freezing a version](/p/docuwaves/pages/freezing-a-version).
+
+## `content/_search.yml`
+
+Words that mean the same, and pages that come first for certain searches.
+Edited under **Settings → Search**; see [Search](/p/docuwaves/pages/search).
+
+```yaml
+synonyms:
+  - [password, passphrase]
+pins:
+  backup: /p/guide/pages/backups
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `synonyms` | list of lists | Each a group of at least two words |
+| `pins` | mapping | Search words to one page address, or a list of up to three |
 
 ## `content/_redirects.yml`
 

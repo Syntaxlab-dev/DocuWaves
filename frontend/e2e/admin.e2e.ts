@@ -115,7 +115,8 @@ test("search finds it", async ({ page }) => {
   await quick.getByRole("button", { name: /All results/ }).click();
   await expect(page.getByRole("heading", { name: "Search results" })).toBeVisible();
   const hit = page.getByRole("link", { name: /Installing the widget/ });
-  await expect(hit).toHaveAttribute("href", "/p/handbook/pages/installing-the-widget");
+  // The word stands in a section, and the hit leads there.
+  await expect(hit).toHaveAttribute("href", "/p/handbook/pages/installing-the-widget#checking-it-works");
   await expect(hit.locator("mark").first()).toBeVisible();
 
   // Narrowed to the project, and widened again in one click.
@@ -917,4 +918,46 @@ test("building blocks work for readers and pass the accessibility check", async 
     await expect(page.getByRole("img", { name: "Visits" })).toBeVisible();
     expect(await accessibilityProblems(page)).toEqual([]);
   }
+});
+
+test("the search is taught in the admin and used by readers", async ({ page }) => {
+  await signIn(page);
+  const errors = watchErrors(page);
+  // A tag, through the page's properties.
+  await page.goto("/admin/content/handbook/getting-started");
+  await page.getByText("Setting up the widget").first().click();
+  await page.getByRole("button", { name: "Properties", exact: true }).click();
+  await page.getByLabel("Tags", { exact: true }).fill("Hardware, hardware");
+  await page.getByRole("button", { name: "Save properties" }).click();
+  await expect(page.getByText("Properties saved.")).toBeVisible();
+  await expect(page.getByLabel("Tags", { exact: true })).toHaveValue("Hardware");
+
+  // A synonym and a pinned page.
+  await page.goto("/admin/search-settings");
+  await page.getByLabel(/^Same meaning/).fill("widget, contraption");
+  await page.getByLabel(/^Pinned pages/).fill("first steps = /p/handbook/pages/building-blocks");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Search settings saved.")).toBeVisible();
+
+  await page.goto("/search?q=contraption");
+  await expect(page.getByRole("link", { name: /Setting up the widget/ })).toBeVisible();
+  await page.goto("/search?q=first+steps");
+  await expect(page.locator("main a", { hasText: "Building blocks" }).first()).toContainText("Recommended page");
+
+  await page.goto("/a-z");
+  await expect(page.getByRole("heading", { name: "S", exact: true })).toBeVisible();
+  await page.goto("/tags");
+  await page.getByRole("link", { name: /^Hardware/ }).click();
+  await page.getByRole("link", { name: /Setting up the widget/ }).click();
+  await expect(page.getByRole("list", { name: "Tags" }).getByRole("link", { name: "Hardware" })).toBeVisible();
+  expect(errors).toEqual([]);
+
+  const problems: string[] = [];
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const path of ["/a-z", "/tags", "/search?q=contraption", "/admin/search-settings"]) {
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    problems.push(...(await accessibilityProblems(page)));
+  }
+  expect(problems).toEqual([]);
 });

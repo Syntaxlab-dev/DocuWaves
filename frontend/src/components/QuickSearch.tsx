@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bookmark, CornerDownLeft, FileText, History, Home, Keyboard, Search, Sparkles } from "lucide-react";
+import { ArrowDownAZ, Bookmark, CornerDownLeft, FileText, History, Home, Keyboard, Search, Sparkles, TrendingUp } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useReaderHistory } from "@/lib/readerHistory";
 import { api, type SearchResult } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useContentLang } from "@/lib/lang";
+import { recentSearches, rememberSearch } from "@/lib/recentSearches";
 import { Highlighted, searchResultPath, termsOf } from "@/lib/search";
 
 const MAX_HITS = 8;
@@ -63,7 +64,10 @@ export function QuickSearch({
   const inputRef = useRef<HTMLInputElement>(null);
   const requestId = useRef(0);
   const listId = useId();
-  const terms = useMemo(() => termsOf(corrected ?? query), [corrected, query]);
+  const [found, setFound] = useState<string[] | null>(null);
+  const terms = useMemo(() => found ?? termsOf(corrected ?? query), [found, corrected, query]);
+  const [searched, setSearched] = useState<string[]>([]);
+  const [popular, setPopular] = useState<string[]>([]);
   const { history, bookmarks } = useReaderHistory();
 
   // Fresh every time it opens: yesterday's query in an input you just
@@ -73,7 +77,12 @@ export function QuickSearch({
     setQuery("");
     setResults([]);
     setActive(0);
-  }, [open]);
+    setSearched(recentSearches());
+    api
+      .popularSearches(lang)
+      .then((r) => setPopular(r.queries))
+      .catch(() => setPopular([]));
+  }, [open, lang]);
 
   useEffect(() => {
     const q = query.trim();
@@ -94,6 +103,7 @@ export function QuickSearch({
           if (id !== requestId.current) return;
           setResults(r.results.slice(0, MAX_HITS));
           setCorrected(r.corrected ?? null);
+          setFound(r.terms ?? null);
           setActive(0);
         })
         .catch(() => id === requestId.current && setResults([]))
@@ -116,17 +126,43 @@ export function QuickSearch({
     navigate(to);
   }
 
+  function showAll() {
+    rememberSearch(query);
+    go(allResultsPath());
+  }
+
   const typed = query.trim().length >= 2;
   const rows: Row[] = typed
     ? results.map((r) => ({
         key: `${r.project_slug}/${r.version}/${r.page_slug}/${r.language}`,
         title: r.title,
-        sub: `${r.project_name} › ${r.category_name}`,
+        sub: `${r.project_name} › ${r.category_name}${r.section ? ` › ${r.section}` : ""}`,
         snippet: r.snippet,
         icon: FileText,
-        run: () => go(searchResultPath(r, scope?.project ?? "", path)),
+        run: () => {
+          rememberSearch(query);
+          void api.searchPicked(corrected ?? query.trim(), lang, scope?.project);
+          go(searchResultPath(r, scope?.project ?? "", path));
+        },
       }))
     : [
+        ...searched.slice(0, MAX_SUGGESTIONS).map((q) => ({
+          key: `s:${q}`,
+          group: t("quickSearch.recentSearches"),
+          title: q,
+          icon: Search,
+          run: () => setQuery(q),
+        })),
+        ...popular
+          .filter((q) => !searched.some((s) => s.toLowerCase() === q))
+          .slice(0, MAX_SUGGESTIONS)
+          .map((q) => ({
+            key: `p:${q}`,
+            group: t("quickSearch.popular"),
+            title: q,
+            icon: TrendingUp,
+            run: () => setQuery(q),
+          })),
         ...bookmarks.slice(0, MAX_SUGGESTIONS).map((b) => ({
           key: `b:${b.path}`,
           group: t("reader.bookmarks"),
@@ -154,6 +190,13 @@ export function QuickSearch({
           icon: Sparkles,
           run: () => go(path("/changes")),
         },
+        {
+          key: "a:az",
+          group: t("quickSearch.actions"),
+          title: t("az.title"),
+          icon: ArrowDownAZ,
+          run: () => go(path("/a-z")),
+        },
         ...(onShortcuts
           ? [
               {
@@ -180,7 +223,7 @@ export function QuickSearch({
     } else if (e.key === "Enter") {
       e.preventDefault();
       if (rows[active]) rows[active].run();
-      else if (query.trim()) go(allResultsPath());
+      else if (query.trim()) showAll();
     } else if (e.key === "Escape") {
       e.preventDefault();
       close();
@@ -279,7 +322,7 @@ export function QuickSearch({
         <div className="flex items-center justify-between gap-3 border-t border-[var(--border)] px-3 py-2 text-[11px] text-[var(--muted)]">
           <span>{t("quickSearch.hint")}</span>
           {q.length >= 2 && (
-            <button type="button" onClick={() => go(allResultsPath())} className="hover:text-[var(--accent)]">
+            <button type="button" onClick={showAll} className="hover:text-[var(--accent)]">
               {t("quickSearch.allResults")} →
             </button>
           )}

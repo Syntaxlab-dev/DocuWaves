@@ -197,11 +197,24 @@ In progress. More than 100 features and 50 improvements, in seven packages.
 | ✅ | All blocks in the "/" menu, the cheat sheet, the static export and the EPUB | M |
 | ✅ | Links to a tab and to h4 headings; diagram errors mark their line | S |
 
-### Packages 3 to 7
+### Package 3: a better search
 
 | | Item | Effort |
 |---|---|---|
-| ⬜ | 3: a better search | L |
+| ✅ | Exact phrases, words to leave out, and searching only titles, tags or code | M |
+| ✅ | Hits lead to the section that says it | M |
+| ✅ | Tags with an overview, all pages from A to Z | M |
+| ✅ | Synonyms and pinned pages, edited in the admin area | M |
+| ✅ | Related pages, and "Linked from" | M |
+| ✅ | Search statistics and often searched words, opt-in | S |
+| ✅ | Titles count more; umlauts and their spelling find the same | S |
+| ✅ | More results on request, with category and date; recent searches | S |
+| ✅ | Typo correction knows the glossary; similar gaps are one line | S |
+
+### Packages 4 to 7
+
+| | Item | Effort |
+|---|---|---|
 | ⬜ | 4: reading comfort | L |
 | ⬜ | 5: quality checks for the content | L |
 | ⬜ | 6: working together | L |
