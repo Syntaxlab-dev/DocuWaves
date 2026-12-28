@@ -26,6 +26,7 @@ SLUG_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")  # 2.3
 LANG_RE = re.compile(r"^[a-z]{2}$")  # 4
 MAX_LANGUAGES = 12
 MAX_DEPTH = 4  # 5.3
+SITE_TARGET_RE = re.compile(r"^(?:https?://[^\s\"'<>\\]+|/(?!/)[^\s\"'<>\\]*)$")  # 8.2
 VERSION_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")  # 7
 RESERVED_VERSION_IDS = {"current", "assets", "c", "pages", "changes", "feed.xml", "print", "glossary"}
 MAX_VERSION_ID = 40
@@ -34,7 +35,10 @@ MAX_REDIRECT_HOPS = 5  # 8
 
 PROJECT_KEYS = {"name", "description", "icon", "color", "image", "order", "visibility", "review", "review_every", "source"}
 CATEGORY_KEYS = {"name", "icon", "image", "order", "parent"}
-PAGE_KEYS = {"title", "order", "published", "reviewed_by", "reviewed_at", "slug", "draft"}
+PAGE_KEYS = {
+    "title", "order", "published", "reviewed_by", "reviewed_at", "slug", "draft",
+    "description", "image", "noindex", "aliases",
+}
 VERSIONS_KEYS = {"current_label", "default", "versions"}
 VERSION_ENTRY_KEYS = {"id", "label", "released"}
 SITE_KEYS = {
@@ -181,6 +185,7 @@ class Reader:
 
     def read(self) -> dict:
         languages = self.languages()
+        self.site_redirects()
         default_language = languages[0] if languages else ""
         projects = []
         for directory in sorted(p for p in self.root.iterdir() if p.is_dir()):
@@ -358,8 +363,18 @@ class Reader:
                 if key == "reviewed_at" and hasattr(data[key], "isoformat"):
                     continue  # an unquoted date: readable, only not canonical
                 self.report("field-invalid", path, key)
-        if "draft" in data:
-            self.boolean(data, "draft", path)
+        for key in ("draft", "noindex"):
+            if key in data:
+                self.boolean(data, key, path)
+        self.text(data, "description", "", path)
+        if not isinstance(data.get("image", ""), str | None):
+            self.report("field-invalid", path, "image")
+        aliases = data.get("aliases")
+        if aliases is not None and (
+            not isinstance(aliases, list)
+            or any(isinstance(a, bool) or not isinstance(a, str | int) or not str(a).strip() for a in aliases)
+        ):
+            self.report("field-invalid", path, "aliases")
         return {
             "version": version,
             "category": category,
@@ -381,6 +396,24 @@ class Reader:
         return {}
 
     # ---- 8. redirects ----
+
+    def site_redirects(self) -> None:
+        """8.2. Not in the model: nothing in the tree depends on them."""
+        path = self.root / "_redirects.yml"
+        if not path.is_file():
+            return
+        data = self.load_yaml(path)
+        self.unknown_keys(data, {"paths"}, path)
+        paths = data.get("paths")
+        if paths is None:
+            return
+        if not isinstance(paths, dict):
+            self.report("field-invalid", path, "paths")
+            return
+        for old, new in paths.items():
+            source = str(old if old is not None else "").strip()
+            if not source.strip("/") or "://" in source or not SITE_TARGET_RE.match(str(new or "").strip()):
+                self.report("field-invalid", path, f"paths: {old!r}")
 
     def redirects(self, directory: Path) -> dict[str, str]:
         path = directory / "_redirects.yml"

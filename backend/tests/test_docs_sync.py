@@ -269,3 +269,16 @@ class TestReleaseTags:
         current = pages_store.get_page_by_slug(project["id"], "install", version="current")
         assert chef.get(f"/api/admin/pages/{frozen['id']}").json()["source_edit_url"] == ""
         assert chef.get(f"/api/admin/pages/{current['id']}").json()["source_edit_url"].endswith("/docs/setup/install.md")
+
+
+def test_page_properties_come_along_and_survive_the_next_push(world):
+    value = token()
+    text = "---\ndescription: Kurz gesagt.\nnoindex: true\naliases: [Alter Name]\nimage: x.png\n---\n# A\n"
+    push(world, {"docs/a.md": text}, value)
+    # Not the picture: its path belongs to a tree the sync does not keep.
+    expected = {"description": "Kurz gesagt.", "noindex": True, "aliases": ["alter-name"]}
+    assert pages()["a"]["meta"] == expected
+    before = commits(world)
+    assert push(world, {"docs/a.md": text}, value).json()["committed"] is False and commits(world) == before
+    push(world, {"docs/a.md": text.replace("noindex: true\n", "") + "\nMehr.\n"}, value)
+    assert "noindex" not in pages()["a"]["meta"]

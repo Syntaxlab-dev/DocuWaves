@@ -7,12 +7,13 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.auth_guard import AuthGuardMiddleware
-from app.routers import admin_content, api_tokens, auth, feeds, mcp, mfa, public_content, sitemap, sync, users
-from app.services import content_sync, content_versions, db, git_content_repo, metrics, site_branding, scheduled_publish, seo, session_registry_store, session_secret
-from app import version
+from app.routers import admin_content, api_tokens, auth, discovery, feeds, mcp, mfa, public_content, sitemap, sync, users
+from app.services import content_sync, content_versions, db, git_content_repo, metrics, site_branding, scheduled_publish, seo, session_registry_store, session_secret, site_redirects
+from app import http_responses, version
 from app.settings import settings
 
 log = logging.getLogger("docuwaves")
@@ -127,6 +128,11 @@ app.add_middleware(
     # on a LAN; see SESSION_COOKIE_SECURE in settings.py for when it is on.
     https_only=settings.session_cookie_secure,
 )
+# In this order around the app: the ETag is taken from the text itself, then
+# it is compressed (app/http_responses.py).
+app.add_middleware(http_responses.Revalidation)
+app.add_middleware(http_responses.SecurityHeaders)
+app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=6)
 # Outermost, so it times and counts every answer, refusals included.
 app.add_middleware(metrics.RequestCounter)
 
@@ -162,6 +168,8 @@ app.include_router(public_content.router)
 app.include_router(sitemap.router)
 # /feed.xml and /p/<project>/feed.xml: root paths too, see routers/feeds.py.
 app.include_router(feeds.router)
+# /llms.txt, pages as Markdown, badges, oEmbed, OpenSearch, security.txt.
+app.include_router(discovery.router)
 
 
 @app.api_route("/health", methods=["GET", "HEAD"], summary="Health check", description="Confirms the database is reachable -- used by Docker's own HEALTHCHECK.")
@@ -268,6 +276,16 @@ if FRONTEND_DIST.exists():
         index = FRONTEND_DIST / "index.html"
         if full_path and candidate.is_relative_to(FRONTEND_DIST) and candidate.is_file():
             return FileResponse(candidate)
+
+        # The operator's own redirects, for addresses of whatever the docs
+        # lived in before. Ahead of the file check below: those addresses
+        # often end in .html or .php.
+        elsewhere = site_redirects.lookup(full_path)
+        if elsewhere is not None:
+            query = request.url.query
+            if query and "?" not in elsewhere and "#" not in elsewhere:
+                elsewhere += f"?{query}"
+            return RedirectResponse(elsewhere, status_code=301)
 
         # A reader's URL is a client-side route and has no file extension
         # (/p/cachepanel/pages/installation). A request for a FILE that the

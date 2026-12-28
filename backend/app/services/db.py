@@ -251,6 +251,9 @@ _SQLITE_SCHEMA = [
         -- changes_requested, and whether proposed changes wait in _pending/.
         review_status TEXT NOT NULL DEFAULT '',
         has_pending INTEGER NOT NULL DEFAULT 0,
+        -- The optional page properties (content_files.page_meta) as JSON,
+        -- '' for a page that has none.
+        meta TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         UNIQUE(project_id, version, slug, language)
@@ -573,6 +576,9 @@ _POSTGRES_SCHEMA = [
         -- changes_requested, and whether proposed changes wait in _pending/.
         review_status TEXT NOT NULL DEFAULT '',
         has_pending INTEGER NOT NULL DEFAULT 0,
+        -- The optional page properties (content_files.page_meta) as JSON,
+        -- '' for a page that has none.
+        meta TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         UNIQUE(project_id, version, slug, language)
@@ -729,7 +735,7 @@ _POSTGRES_SCHEMA = [
 _REQUIRED_COLUMNS = {
     "projects": {"name_i18n", "description_i18n", "image"},
     "categories": {"name_i18n", "version", "image", "parent"},
-    "pages": {"language", "version", "reviewed_by", "reviewed_at"},
+    "pages": {"language", "version", "reviewed_by", "reviewed_at", "meta"},
 }
 
 # Only the content index is ever rebuilt. `auth`, `sessions`, `api_tokens`,

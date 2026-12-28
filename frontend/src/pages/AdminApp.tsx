@@ -14,6 +14,7 @@ import { TwoFactorCard } from "@/components/TwoFactorCard";
 import { NotificationsCard } from "@/components/NotificationsCard";
 import { SnippetsCard } from "@/components/SnippetsCard";
 import { ReplaceCard } from "@/components/ReplaceCard";
+import { RedirectsCard } from "@/components/RedirectsCard";
 import { ImportCard } from "@/components/ImportCard";
 import { SyncBanner } from "@/components/SyncBanner";
 import { UiLanguageToggle } from "@/components/UiLanguageToggle";
@@ -506,6 +507,7 @@ export function AdminApp() {
             }}
           />
         )}
+        {showImport && <RedirectsCard />}
         {showReviews && (
           <ReviewQueueCard
             refreshKey={reviewsKey}

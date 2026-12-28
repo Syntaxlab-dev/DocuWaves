@@ -359,6 +359,7 @@ def _sync_categories_and_pages(conn, project_id: int, project_slug: str) -> None
             pending = content_files.read_pending(project_slug, category_slug, slug, language, version)
             review_status = ((pending or data)["review"]).get("review_status", "")
             has_pending = 1 if pending is not None else 0
+            meta = json.dumps(data["meta"], sort_keys=True, ensure_ascii=False) if data["meta"] else ""
             if (version, slug, language) in existing_pages:
                 page_id = existing_pages[(version, slug, language)]
                 conn.execute(
@@ -381,13 +382,13 @@ def _sync_categories_and_pages(conn, project_id: int, project_slug: str) -> None
                     # what the page says, so it must not move the date that
                     # claims the page changed.
                     f"UPDATE pages SET title={p}, markdown_content={p}, sort_order={p}, published={p}, "
-                    f"category_id={p}, reviewed_by={p}, reviewed_at={p}, review_status={p}, has_pending={p}, "
+                    f"category_id={p}, reviewed_by={p}, reviewed_at={p}, review_status={p}, has_pending={p}, meta={p}, "
                     f"updated_at = CASE WHEN title <> {p} OR markdown_content <> {p} "
                     f"OR sort_order <> {p} OR published <> {p} OR category_id <> {p} "
                     f"THEN {p} ELSE updated_at END WHERE id={p}",
                     (
                         data["title"], data["markdown_content"], data["order"], published_value, category_id,
-                        data["reviewed_by"], data["reviewed_at"], review_status, has_pending,
+                        data["reviewed_by"], data["reviewed_at"], review_status, has_pending, meta,
                         data["title"], data["markdown_content"], data["order"], published_value, category_id,
                         datetime.now(timezone.utc).isoformat(),
                         page_id,
@@ -396,12 +397,13 @@ def _sync_categories_and_pages(conn, project_id: int, project_slug: str) -> None
             else:
                 columns = (
                     "project_id, category_id, title, slug, language, version, markdown_content, sort_order, "
-                    "published, reviewed_by, reviewed_at, review_status, has_pending, created_at, updated_at"
+                    "published, reviewed_by, reviewed_at, review_status, has_pending, meta, created_at, updated_at"
                 )
                 now = datetime.now(timezone.utc).isoformat()
                 params = (
                     project_id, category_id, data["title"], slug, language, version, data["markdown_content"],
-                    data["order"], published_value, data["reviewed_by"], data["reviewed_at"], review_status, has_pending, now, now,
+                    data["order"], published_value, data["reviewed_by"], data["reviewed_at"], review_status, has_pending,
+                    meta, now, now,
                 )
                 placeholders = ",".join([p] * len(params))
                 if db.is_postgres():

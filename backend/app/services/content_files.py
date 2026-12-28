@@ -614,6 +614,7 @@ def read_page(project_slug: str, category_slug: str, slug: str, language: str = 
         "markdown_content": post.content,
         "language": language,
         "review": review_from(post.metadata),
+        "meta": page_meta(post.metadata),
     }
 
 
@@ -659,12 +660,18 @@ def write_page(
     reviewed_by: str = "",
     reviewed_at: str = "",
     review: "dict | object" = None,
+    extra: dict | None = None,
 ) -> list[str]:
     """`review` is the page's REVIEW-WORKFLOW state (services/page_review.py)
     -- a different thing from the review NOTE below. Left out, whatever
     state the file already holds is kept: six places rewrite a page file
     (save, publish, the note, reorder, restore, ...) and a reorder must not
     silently drop a submission. Pass a dict to set it, {} to clear it.
+
+    `extra` is every other key of the frontmatter: the optional page
+    properties below (META_KEYS) and whatever a contributor added for a tool
+    of their own. The same rule: left out, the file's own are kept, because
+    a save from the editor must not delete a line it knows nothing about.
 
     `reviewed_by`/`reviewed_at` are the page's review note, and both being
     set is what makes one exist -- a name with no date, or a date with no
@@ -685,16 +692,69 @@ def write_page(
     caller here expects."""
     path = _page_path_for_write(project_slug, category_slug, slug, language, version)
     path.parent.mkdir(parents=True, exist_ok=True)
-    if review is None:
-        review = review_from(frontmatter.loads(path.read_text(encoding="utf-8")).metadata) if path.exists() else {}
+    if review is None or extra is None:
+        existing = _read_page_file(path).metadata if path.exists() else {}
+        review = review_from(existing) if review is None else review
+        extra = extra_from(existing) if extra is None else extra
     metadata = {"title": title, "order": order, "published": published}
     if reviewed_by and reviewed_at:
         metadata["reviewed_by"] = reviewed_by
         metadata["reviewed_at"] = str(reviewed_at)
     metadata.update(_review_metadata(review))
-    post = frontmatter.Post(markdown_content, **metadata)
+    metadata.update(extra_from(extra))
+    post = frontmatter.Post(markdown_content)
+    post.metadata = metadata
     path.write_text(frontmatter.dumps(post) + "\n", encoding="utf-8")
     return [_rel(path)]
+
+
+# ---- Optional page properties ----
+
+# What a page may say about itself beyond its title, order and state. All of
+# them are absent from a page that does not use them.
+META_KEYS = (
+    "description",  # one or two sentences, for search results and link previews
+    "image",  # picture for link previews, relative to the page like any image
+    "noindex",  # true: readable, but search engines are asked to leave it out
+    "aliases",  # further names (slugs) this page answers to
+)
+MAX_DESCRIPTION = 300
+MAX_ALIASES = 20
+
+
+def extra_from(metadata: dict) -> dict:
+    """The frontmatter keys DocuWaves does not manage itself. Keys as text:
+    `2026: x` is valid YAML, and a mapping with mixed key types cannot be
+    written back sorted."""
+    managed = {"title", "order", "published", "reviewed_by", "reviewed_at", COMMENTS_KEY, *REVIEW_KEYS}
+    return {str(k): v for k, v in metadata.items() if str(k) not in managed}
+
+
+def read_extra(path: Path) -> dict:
+    return extra_from(_read_page_file(path).metadata) if path.exists() else {}
+
+
+def page_meta(metadata: dict) -> dict:
+    """The optional properties as the rest of the app reads them: only the
+    ones that say something, a value of the wrong type dropped (spec section
+    3), so `{}` is a page without any."""
+    meta: dict = {}
+    description = " ".join(_text_field(metadata, "description").split())[:MAX_DESCRIPTION].strip()
+    if description:
+        meta["description"] = description
+    image = _image_field(metadata)
+    if image:
+        meta["image"] = image
+    if metadata.get("noindex") is True:
+        meta["noindex"] = True
+    raw = metadata.get("aliases")
+    if isinstance(raw, list):
+        # Slugified like every other name that becomes an address.
+        aliases = [slugify(str(a)) for a in raw if isinstance(a, (str, int)) and not isinstance(a, bool)]
+        aliases = list(dict.fromkeys(a for a in aliases if a))[:MAX_ALIASES]
+        if aliases:
+            meta["aliases"] = aliases
+    return meta
 
 
 def page_variant_paths(project_slug: str, category_slug: str, slug: str, version: str = "") -> list[Path]:

@@ -69,7 +69,8 @@ async function navigation(request) {
   try {
     const response = await fetch(request);
     // Keep the newest shell: a release changes the bundle it names.
-    if (response.ok) {
+    // Not a feed, a Markdown address or an image somebody opened directly.
+    if (response.ok && (response.headers.get("Content-Type") || "").startsWith("text/html")) {
       const cache = await caches.open(SHELL_CACHE);
       await cache.put(SHELL, response.clone());
     }

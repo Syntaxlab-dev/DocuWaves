@@ -37,6 +37,15 @@ Set exactly one of `CONTENT_REPO_TOKEN` and `CONTENT_REPO_SSH_KEY`, matching the
 
 It must be an absolute `http://` or `https://` URL. A trailing slash is stripped, and anything that is not an absolute URL — a bare hostname, say — is **ignored** in favour of the auto-detected address, because a canonical tag pointing at `docs.example.com/p/x` is one no crawler can fetch. See [Behind a reverse proxy](/p/docuwaves/pages/behind-a-reverse-proxy).
 
+## Crawlers and security contact
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `AI_CRAWLERS` | `on` | `off` asks the known AI crawlers in `robots.txt` to stay away and turns off `/llms.txt` and `/llms-full.txt` |
+| `SECURITY_CONTACT` | *(empty)* | E-mail address or `https://` link for security reports, published at `/.well-known/security.txt`. Several are separated by commas |
+
+See [For search engines and other programs](/p/docuwaves/pages/for-search-engines-and-other-programs).
+
 ## Single sign-on
 
 | Variable | Default | Purpose |

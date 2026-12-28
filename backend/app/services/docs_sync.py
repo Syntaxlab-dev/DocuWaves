@@ -140,7 +140,7 @@ def sync(
             for page in category.pages:
                 paths += content_files.write_page(
                     project_slug, category.slug, page.slug, page.title, page.body, page.order, page.published,
-                    "", version, review={},
+                    "", version, review={}, extra=page.meta,
                 )
                 after[page.slug] = {
                     "title": page.title, "markdown_content": page.body, "published": page.published,

@@ -98,6 +98,10 @@ class PagePlan:
     warnings: list[str] = field(default_factory=list)
     # Only a sync publishes (services/docs_sync.py); an import never does.
     published: bool = False
+    # The optional properties other tools spell the same way (description,
+    # noindex, aliases), see content_files.page_meta. Not `image`: its path
+    # is relative to a tree this import does not keep.
+    meta: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -488,6 +492,7 @@ def plan(data: bytes, *, project_slug: str = "", new_project_name: str = "", syn
         docs[path] = {
             "title": title, "body": body, "position": position, "number": number, "stem": stem,
             "slug": explicit_slug, "published": published,
+            "meta": {k: v for k, v in content_files.page_meta(meta).items() if k != "image"},
         }
 
     # -- Categories: one per directory --
@@ -598,7 +603,7 @@ def plan(data: bytes, *, project_slug: str = "", new_project_name: str = "", syn
             planned_page_slugs.add(slug)
             page = PagePlan(
                 source=path, slug=slug, title=docs[path]["title"], order=position,
-                published=sync and docs[path]["published"],
+                published=sync and docs[path]["published"], meta=docs[path]["meta"],
             )
             by_key[key].pages.append(page)
             page_by_path[path] = page
@@ -959,7 +964,7 @@ def apply(data: bytes, author: str, *, archive_name: str = "", project_slug: str
         for page in category.pages:
             paths += content_files.write_page(
                 result.project_slug, category.slug, page.slug, page.title, page.body, page.order, False,
-                "", result.version, review={"review_changed_by": author},
+                "", result.version, review={"review_changed_by": author}, extra=page.meta,
             )
     asset_dir = content_files.project_content_dir(result.project_slug, result.version) / "assets"
     for source, target in result.assets.items():
