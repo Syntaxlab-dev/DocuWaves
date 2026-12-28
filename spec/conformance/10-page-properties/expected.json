@@ -53,6 +53,10 @@
     },
     {
       "code": "field-invalid",
+      "path": "_writing.yml"
+    },
+    {
+      "code": "field-invalid",
       "path": "guide/start/wrong.md"
     }
   ]

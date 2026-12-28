@@ -4,9 +4,9 @@ published: true
 title: Reader feedback and link checking
 ---
 
-Three reports in the admin area, under **Insights**. Both are about the
-documentation rather than about the instance, and both are things you look
-at occasionally rather than while writing.
+The reports in the admin area, under **Insights**: what readers say about
+the documentation, by voting or by searching. Something to look at now and
+then rather than while writing.
 
 ## What readers searched for and did not find
 
@@ -20,7 +20,7 @@ when they were last searched.
 - **Draft with AI** (only when the documentation chat's model is set up)
   does the same, but the editor opens with a first draft written from the
   existing pages only. Whatever those pages don't say comes back as a
-  **TODO:** line for you to fill in, and nothing is saved until you save.
+  `TODO:` line for you to fill in, and nothing is saved until you save.
 - **Remove from the list** once a page covers it; **Clear list** empties it.
 
 What is stored is deliberately little: the words (lower-cased, at most 100
@@ -112,23 +112,7 @@ privacy policy can say:
 
 ## Links that no longer go anywhere
 
-The second report walks every published page and reports links that do not
-resolve:
-
-- **Pages and categories** in this instance that do not exist (usually a
-  page that was renamed — a rename changes the slug).
-- **Heading anchors** — `#installing-with-docker` when no such heading is on
-  the target page. This one is easy to get wrong by hand and impossible to
-  notice by reading.
-- **Files** in a project's `assets/` that are gone.
-
-**External addresses are deliberately not fetched.** Two reasons, and both
-are about the report being useful: an application that fetches arbitrary
-URLs written into its own content is an application that can be pointed at
-your internal network from a pull request, and a link checker that reports
-every site behind a login, a rate limit or a bot wall as "broken" is a
-report nobody reads twice.
-
-So the rule is: this checks the links whose target this instance actually
-knows about. For the rest, a broken external link is the same problem every
-site has, and the same tools solve it.
+These moved to an area of their own: **Quality** lists dead links with the
+line they are on and the address that was probably meant, along with
+everything else that could be better about a text. See
+[Checking the quality](/p/docuwaves/pages/checking-the-quality).

@@ -66,6 +66,7 @@ def test_paths_as_the_page_writes_them(tmp_path, monkeypatch):
 
 
 def test_a_link_to_a_passage_is_not_a_missing_section():
-    args = ({"slug": "docs"}, {"slug": "guide"}, {}, "", set())
-    assert link_check._reason("#text=some%20words", *args) == ""
-    assert "no section" in link_check._reason("#nowhere", *args)
+    page = {"slug": "start", "version": "", "language": "", "markdown_content": "## Setup"}
+    args = ({"slug": "docs"}, {"slug": "guide"}, page)
+    assert link_check.Checker().check("#text=some%20words", *args) is None
+    assert "no section" in link_check.Checker().check("#nowhere", *args)["reason"]

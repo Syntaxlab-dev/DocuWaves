@@ -334,6 +334,17 @@ _SQLITE_SCHEMA = [
         UNIQUE(query, language, project_slug)
     )
     """,
+    # How good a project's content was, day by day (services/quality.py).
+    """
+    CREATE TABLE IF NOT EXISTS quality_history (
+        project_slug TEXT NOT NULL,
+        day TEXT NOT NULL,
+        score INTEGER NOT NULL,
+        errors INTEGER NOT NULL,
+        warnings INTEGER NOT NULL,
+        PRIMARY KEY (project_slug, day)
+    )
+    """,
     # Searches that found something, per month (services/search_stats.py).
     # Like search_gaps: words only, and never dropped by a rebuild.
     """
@@ -647,6 +658,17 @@ _POSTGRES_SCHEMA = [
         first_seen TEXT NOT NULL,
         last_seen TEXT NOT NULL,
         UNIQUE(query, language, project_slug)
+    )
+    """,
+    # How good a project's content was, day by day (services/quality.py).
+    """
+    CREATE TABLE IF NOT EXISTS quality_history (
+        project_slug TEXT NOT NULL,
+        day TEXT NOT NULL,
+        score INTEGER NOT NULL,
+        errors INTEGER NOT NULL,
+        warnings INTEGER NOT NULL,
+        PRIMARY KEY (project_slug, day)
     )
     """,
     # Searches that found something, per month (services/search_stats.py).

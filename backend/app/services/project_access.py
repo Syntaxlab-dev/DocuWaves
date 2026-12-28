@@ -208,6 +208,7 @@ WRITE_ROUTES: list[tuple[str, re.Pattern, str]] = [
         ("PUT", "/glossary", "body"),
         ("PUT", "/redirects", "instance"),
         ("PUT", "/search-settings", "instance"),
+        ("PUT", "/writing-rules", "instance"),
         ("DELETE", "/search-stats", "instance"),
         ("PUT", "/snippets/[^/]+", "body"),
         ("DELETE", "/snippets/[^/]+", "query"),

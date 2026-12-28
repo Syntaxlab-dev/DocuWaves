@@ -47,6 +47,7 @@ import {
   type Category,
   type PageTemplate,
   type ReviewState,
+  type SecretFound,
 } from "@/lib/api";
 import {
   clearDraft,
@@ -762,6 +763,14 @@ export function PageEditor({
 
   /** `publish` overrides the published switch: the "Publish" button saves
    *  and makes the page live in one step. */
+  /** Stays until it is closed: whoever published a key has to do something
+   *  about it, and a message gone after four seconds is easily missed. */
+  function warnAboutSecrets(found: SecretFound[] | undefined) {
+    if (!found?.length) return;
+    const where = found.map((s) => `${s.detail} (${t("quality.line").replace("{n}", String(s.line))})`).join(", ");
+    toast.warning(t("quality.secretSaved"), { description: where, duration: Infinity, closeButton: true });
+  }
+
   async function onSave(publish?: boolean) {
     const live = publish ?? published;
     // In the visual editor the latest keystrokes may not have reached
@@ -790,6 +799,7 @@ export function PageEditor({
           setPublished(live);
           setLivePublished(live);
         }
+        warnAboutSecrets(created.secrets);
         setLoadedId(created.id);
         if (created.slug !== slug) justCreated.current = created.slug;
         setSlug(created.slug);
@@ -827,6 +837,8 @@ export function PageEditor({
         setReviewedBy(saved.reviewed_by);
         setReviewedAt(saved.reviewed_at);
         setRevision(saved.revision);
+        warnAboutSecrets(saved.secrets);
+        if (saved.links_updated) toast.info(t("quality.linksUpdated").replace("{n}", String(saved.links_updated)));
       }
       setDirty(false);
       setSavedAt(Date.now());

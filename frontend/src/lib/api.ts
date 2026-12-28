@@ -1,4 +1,5 @@
 import { clearReadingCache } from "@/lib/offlineCache";
+import { shrinkImage } from "@/lib/shrinkImage";
 /** A per-language mapping of a human-readable field, as the content repo's
  *  YAML may spell it (`name: {de: ..., en: ...}`). Empty for the plain-string
  *  form, which is every field on a single-language instance. The resolved
@@ -157,6 +158,69 @@ export interface PageMeta {
   noindex?: boolean;
   aliases?: string[];
   tags?: string[];
+}
+
+/** One place in a page that could be better (backend services/quality.py). */
+export interface QualityFinding {
+  /** null for a finding about an image rather than a page. */
+  page_id: number | null;
+  slug: string;
+  title: string;
+  language: string;
+  category_id: number | null;
+  /** 0 when it is about the whole page. */
+  line: number;
+  detail: string;
+  suggestion: string;
+}
+
+export type QualityCheckCode =
+  | "secret"
+  | "broken_link"
+  | "draft_link"
+  | "missing_alt"
+  | "heading_jump"
+  | "todo"
+  | "duplicate_title"
+  | "duplicate_text"
+  | "long_page"
+  | "thin_page"
+  | "hard_to_read"
+  | "wording"
+  | "missing_translation"
+  | "outdated_translation"
+  | "large_image"
+  | "moved_link"
+  | "orphan"
+  | "unused_image";
+
+export interface QualitySummary {
+  pages: number;
+  score: number;
+  errors: number;
+  warnings: number;
+}
+
+export interface QualityReport extends QualitySummary {
+  project_slug: string;
+  version: string;
+  checks: { code: QualityCheckCode; severity: "error" | "warning" | "hint"; findings: QualityFinding[] }[];
+  external_links: { url: string; pages: { slug: string; title: string; line: number }[] }[];
+  history: { day: string; score: number; errors: number; warnings: number }[];
+}
+
+/** What looks like a key or password in a text that was just saved. */
+export interface SecretFound {
+  line: number;
+  detail: string;
+}
+
+export interface LinkingPage {
+  title: string;
+  slug: string;
+  version: string;
+  project_slug: string;
+  published: boolean;
 }
 
 /** Words the search is told about (backend services/search_settings.py). */
@@ -1297,7 +1361,7 @@ export const api = {
         `?language=${encodeURIComponent(language)}${version ? `&version=${encodeURIComponent(version)}` : ""}`,
     ),
   adminCreatePage: (data: PageInput) =>
-    request<{ id: number; slug: string; language: string }>("/api/admin/pages", {
+    request<{ id: number; slug: string; language: string; secrets?: SecretFound[] }>("/api/admin/pages", {
       method: "POST",
       body: JSON.stringify(data),
     }),
@@ -1315,6 +1379,9 @@ export const api = {
       /** Whether the save went live or became a proposal, and where the
        *  review stands now. */
       review: ReviewState | null;
+      /** Pages whose links now name this page's new address. */
+      links_updated?: number;
+      secrets?: SecretFound[];
     }>(
       `/api/admin/pages/${id}`,
       {
@@ -1506,12 +1573,12 @@ export const api = {
    *  server slugifies the stem and de-duplicates it. A pasted screenshot has
    *  no name of its own, so the editor gives it one before it gets here (see
    *  pastedImageName in AdminApp). */
-  adminUploadAsset: (projectSlug: string, file: File, version?: string) =>
+  adminUploadAsset: async (projectSlug: string, file: File, version?: string) =>
     upload<Asset>(
       `/api/admin/projects/${encodeURIComponent(projectSlug)}/assets?filename=${encodeURIComponent(file.name)}${
         version ? `&version=${encodeURIComponent(version)}` : ""
       }`,
-      file,
+      await shrinkImage(file),
     ),
   adminDeleteAsset: (projectSlug: string, filename: string) =>
     request(`/api/admin/projects/${encodeURIComponent(projectSlug)}/assets/${encodeURIComponent(filename)}`, {
@@ -1653,13 +1720,18 @@ export const api = {
   adminFeedback: (project?: string) =>
     request<{ pages: FeedbackSummary[] }>(`/api/admin/feedback${project ? `?project=${encodeURIComponent(project)}` : ""}`),
 
-  adminLinkCheck: (project?: string) =>
-    request<{
-      broken: {
-        project_slug: string; page_slug: string; page_title: string;
-        version: string; target: string; reason: string;
-      }[];
-    }>(`/api/admin/link-check${project ? `?project=${encodeURIComponent(project)}` : ""}`),
+  adminQualityOverview: () =>
+    request<{ projects: ({ slug: string; name: string } & QualitySummary)[] }>("/api/admin/quality"),
+  adminQuality: (project: string) => request<QualityReport>(`/api/admin/quality?project=${encodeURIComponent(project)}`),
+  adminFixLink: (pageId: number, target: string, replacement: string) =>
+    request(`/api/admin/pages/${pageId}/fix-link`, { method: "POST", body: JSON.stringify({ target, replacement }) }),
+  adminPageLinks: (ids: number[]) => request<{ pages: LinkingPage[] }>(`/api/admin/page-links?ids=${ids.join(",")}`),
+  adminGetWritingRules: () => request<{ rules: Record<string, string> }>("/api/admin/writing-rules"),
+  adminSetWritingRules: (rules: Record<string, string>) =>
+    request<{ rules: Record<string, string> }>("/api/admin/writing-rules", {
+      method: "PUT",
+      body: JSON.stringify({ rules }),
+    }),
 
   adminClearFeedback: (projectSlug: string, pageSlug: string) =>
     request<{ cleared: number }>(

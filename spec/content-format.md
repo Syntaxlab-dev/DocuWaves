@@ -35,6 +35,7 @@ _site.yml                          site settings (optional)
 _site/                             files the site settings point at
 _redirects.yml                     old addresses of the whole site (section 8.2)
 _search.yml                        synonyms and pinned search results (section 5.4)
+_writing.yml                       words to avoid (section 5.5)
 <project>/
   _project.yml                     marks the directory as a project
   _versions.yml                    only for a versioned project (section 7)
@@ -216,6 +217,24 @@ pins:
 A reader without a search MAY ignore the file. One that uses it drops an
 entry of any other shape and reports `field-invalid`.
 
+### 5.5 `_writing.yml`
+
+Words the authors decided not to use. It sits directly in `content/`:
+
+```yaml
+avoid:
+  utilise: use
+  E-mail: email
+  simply: ""
+```
+
+`avoid` maps a word or a phrase to what to write instead; an empty value
+means there is nothing better than leaving it out. Case does not matter when
+looking for the word, except that the better spelling itself is never
+reported. The file changes nothing a reader sees. A reader without such a
+check MAY ignore it. One that has it drops an entry whose value is a list, a
+mapping or a boolean and reports `field-invalid`.
+
 ## 6. Pages
 
 A page file is optional YAML frontmatter between two lines of `---`,
@@ -388,6 +407,6 @@ shape is described in [conformance/README.md](conformance/README.md).
 - A change to what an existing file means is a **major** version (2.0).
 
 Version 1.1 adds the page fields `description`, `image`, `noindex`,
-`aliases` and `tags`, and the site-wide files `_redirects.yml` and
-`_search.yml`. It describes the format
+`aliases` and `tags`, and the site-wide files `_redirects.yml`,
+`_search.yml` and `_writing.yml`. It describes the format
 DocuWaves 3.0 reads and writes. Version 1.0 was DocuWaves 2.3.

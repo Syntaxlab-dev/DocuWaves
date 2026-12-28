@@ -161,6 +161,15 @@ export function PagesPanel({
     void saveOrder(reorder(slugs, slug, slugs[to], direction === 1));
   }
 
+  /** A sentence naming the pages that would be left with a dead link, or ""
+   *  when there are none. Not knowing must not keep anybody from deleting. */
+  async function linkedFrom(ids: number[]): Promise<string> {
+    const { pages } = await api.adminPageLinks(ids).catch(() => ({ pages: [] }));
+    if (pages.length === 0) return "";
+    const names = pages.slice(0, 5).map((p) => `„${p.title}“`).join(", ");
+    return t("quality.linkedFrom").replace("{pages}", pages.length > 5 ? `${names} (+${pages.length - 5})` : names);
+  }
+
   async function runBulk(action: BulkAction, categoryTarget?: number) {
     // The default-language row stands for the page: publishing acts on it
     // (a half-done translation stays a draft), deleting and moving take
@@ -169,11 +178,12 @@ export function PagesPanel({
       .filter((g) => selected.has(g.slug))
       .map((g) => (g.variants.get(site.default_language) ?? [...g.variants.values()][0]).id);
     if (ids.length === 0) return;
+    const linked = action === "delete" ? await linkedFrom(ids) : "";
     if (
       action === "delete" &&
       !(await askConfirm({
         title: t("bulk.deleteTitle").replace("{n}", String(ids.length)),
-        message: t("bulk.deleteConfirm").replace("{n}", String(ids.length)),
+        message: [t("bulk.deleteConfirm").replace("{n}", String(ids.length)), linked].filter(Boolean).join(" "),
         confirmLabel: t("admin.delete"),
         danger: true,
       }))
@@ -222,8 +232,19 @@ export function PagesPanel({
     });
   }
 
-  function onDelete(group: PageGroup, id: number) {
+  async function onDelete(group: PageGroup, id: number) {
     const slug = group.slug;
+    const linked = await linkedFrom([id]);
+    if (
+      linked &&
+      !(await askConfirm({
+        title: t("quality.deleteLinked").replace("{title}", group.title),
+        message: linked,
+        confirmLabel: t("admin.delete"),
+        danger: true,
+      }))
+    )
+      return;
     const run = () => {
       pendingDeletes.current.delete(slug);
       api
@@ -481,7 +502,7 @@ export function PagesPanel({
                   size="icon"
                   className="hover-reveal h-6 w-6"
                   aria-label={t("admin.delete")}
-                  onClick={() => onDelete(group, primary.id)}
+                  onClick={() => void onDelete(group, primary.id)}
                 >
                   <Trash2 className="h-3 w-3" />
                 </Button>

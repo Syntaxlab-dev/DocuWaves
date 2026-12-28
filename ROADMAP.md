@@ -225,10 +225,23 @@ In progress. More than 100 features and 50 improvements, in seven packages.
 | ✅ | Compare a page between two versions | M |
 | ✅ | Images keep their place; contents follow more exactly; printouts list addresses; offline copies say their date | S |
 
-### Packages 5 to 7
+### Package 5: quality of the content
 
 | | Item | Effort |
 |---|---|---|
-| ⬜ | 5: quality checks for the content | L |
+| ✅ | A report per project: descriptions, headings, length, duplicates, notes, readability | L |
+| ✅ | A score with its history | S |
+| ✅ | Broken links with line and suggestion, one click to fix; links to drafts | M |
+| ✅ | Missing and outdated translations | S |
+| ✅ | Unused and very large images; uploads are scaled down and lose their location data | M |
+| ✅ | Credentials found in texts, also right after saving | S |
+| ✅ | The site's own writing rules | S |
+| ✅ | Links follow a renamed page; deleting a linked page asks first | M |
+| ✅ | The same checks in a pull request (`tools/docuwaves-lint --pages`) | M |
+
+### Packages 6 and 7
+
+| | Item | Effort |
+|---|---|---|
 | ⬜ | 6: working together | L |
 | ⬜ | 7: automation and operation | L |

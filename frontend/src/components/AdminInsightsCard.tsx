@@ -10,23 +10,10 @@ import { useI18n } from "@/lib/i18n";
 import { usePermissions } from "@/lib/auth";
 import { askConfirm } from "@/components/ConfirmDialog";
 
-type Broken = {
-  project_slug: string;
-  page_slug: string;
-  page_title: string;
-  version: string;
-  target: string;
-  reason: string;
-};
-
 /**
- * What the documentation itself says about its own state: which pages
- * readers said did not help, and which links no longer go anywhere.
- *
- * Both are read-only reports plus one destructive action each (forgetting a
- * page's votes), so they share a card rather than each taking a place in the
- * header. They are also both things an author looks at occasionally and not
- * while writing.
+ * What readers say about the documentation, in words or by searching: what
+ * they did not find, which pages did not help, and what is due for another
+ * look. What the texts themselves say is in the quality report (QualityCard).
  */
 export function AdminInsightsCard({
   onCreatePage,
@@ -37,27 +24,24 @@ export function AdminInsightsCard({
 }) {
   const { t, lang } = useI18n();
   // Forgetting a page's votes is a DELETE, so a read-only account does not
-  // get the button. Both reports themselves are reading and stay -- they
+  // get the button. The reports themselves are reading and stay -- they
   // are, in fact, most of what a reviewer account is for.
   const { canWrite } = usePermissions();
   const [feedback, setFeedback] = useState<FeedbackSummary[] | null>(null);
   // The readers' notes of the one page opened in the list, keyed by it.
   const [notes, setNotes] = useState<{ key: string; comments: FeedbackComment[] } | null>(null);
-  const [broken, setBroken] = useState<Broken[] | null>(null);
   const [gaps, setGaps] = useState<{ enabled: boolean; gaps: SearchGap[]; can_draft?: boolean } | null>(null);
   const [drafting, setDrafting] = useState<number | null>(null);
   const [due, setDue] = useState<ReviewDuePage[] | null>(null);
 
   async function load() {
-    const [f, b, g, d] = await Promise.all([
+    const [f, g, d] = await Promise.all([
       api.adminFeedback().catch(() => ({ pages: [] as FeedbackSummary[] })),
-      api.adminLinkCheck().catch(() => ({ broken: [] as Broken[] })),
       api.adminSearchGaps().catch(() => ({ enabled: true, gaps: [] as SearchGap[] })),
       api.adminReviewDue().catch(() => ({ pages: [] as ReviewDuePage[], count: 0 })),
     ]);
     setDue(d.pages);
     setFeedback(f.pages);
-    setBroken(b.broken);
     setGaps(g);
   }
 
@@ -258,31 +242,6 @@ export function AdminInsightsCard({
         </section>
 
         <section>
-          <h3 className="mb-1 text-sm font-semibold">{t("insights.linksTitle")}</h3>
-          {/* Said plainly rather than left to be discovered: someone who
-              expects external URLs to be checked would read an empty list as
-              "everything is fine". */}
-          <p className="mb-3 text-xs text-[var(--muted)]">{t("insights.linksHint")}</p>
-          {broken === null && <p className="text-sm text-[var(--muted)]">{t("common.loading")}</p>}
-          {broken?.length === 0 && <p className="text-sm text-[var(--muted)]">{t("insights.noBroken")}</p>}
-          {broken && broken.length > 0 && (
-            <ul className="flex flex-col gap-2">
-              {broken.map((row, index) => (
-                <li
-                  key={`${row.project_slug}/${row.page_slug}/${row.target}/${index}`}
-                  className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
-                >
-                  <div className="truncate font-medium">{row.page_title}</div>
-                  <div className="truncate text-xs text-[var(--muted)]">
-                    <code>{row.target}</code> — {row.reason}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <section className="lg:col-span-2">
           <h3 className="mb-1 text-sm font-semibold">
             {t("reviewDue.title")}
             {due && due.length > 0 && <span className="ml-2 tabular-nums text-[var(--muted)]">{due.length}</span>}
