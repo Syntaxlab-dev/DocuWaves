@@ -21,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 
+from app.services import mail_layout
 from app.settings import settings
 
 log = logging.getLogger("docuwaves")
@@ -56,6 +57,7 @@ def build(to: str, subject: str, text: str) -> EmailMessage:
     # Automatic, so an out-of-office reply is not sent back to it.
     message["Auto-Submitted"] = "auto-generated"
     message.set_content(text)
+    message.add_alternative(mail_layout.html(text), subtype="html")
     return message
 
 

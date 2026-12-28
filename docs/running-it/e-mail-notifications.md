@@ -15,10 +15,15 @@ on the documentation cares about. Each account decides for itself under
 | **A page waits for approval** | Every account that can open the admin area, except the person who submitted it |
 | **A page I submitted was approved or sent back** | The person who submitted it, with the reviewer's comment |
 | **A page was published, changed or unpublished** | Everyone who chose it, except the person who made the change |
+| **Somebody mentions me** | The person named with `@name` in a [note or a comment](/p/docuwaves/pages/notes-and-mentions) |
+| **A week is over** | One message on Monday: changed pages, open approvals, due reviews, pages about to expire, searches that found nothing. No message in a week without any of it |
+
+Whoever is told about pages waiting for approval is also reminded: after 3, 7
+and 14 days without a decision, and then no more.
 
 A message names the page, its project, what happened and who did it, and
 links to the page (once it is live and `PUBLIC_BASE_URL` is set) or to the
-admin area. It never contains the page's text: a mailbox is a copy nobody
+admin area. It never contains the page's text (only the note you were mentioned in): a mailbox is a copy nobody
 can take back, and a draft waiting for approval is exactly what should not
 have one. Reader accounts get nothing, because they never see the admin
 area. Private projects are included, because every recipient is an account

@@ -40,6 +40,7 @@ CHECKS = {
     "missing_alt": WARNING,
     "heading_jump": WARNING,
     "todo": WARNING,
+    "expired": WARNING,
     "duplicate_title": WARNING,
     "duplicate_text": WARNING,
     "long_page": WARNING,
@@ -69,9 +70,10 @@ _cache: dict[str, tuple[tuple, dict]] = {}
 
 def report(project: dict) -> dict:
     """The findings by check, the score, the external links. Worked out once
-    per state of the content repository: everything read here is in it."""
+    a day and per state of the content repository: everything read here is in
+    it, and only an expiry date needs to know what day it is."""
     version = content_versions.writable_version(project["slug"])
-    key = (project["id"], version, git_content_repo.head_sha())
+    key = (project["id"], version, git_content_repo.head_sha(), datetime.now(timezone.utc).date())
     cached = _cache.get(project["slug"])
     if cached is None or cached[0] != key or not key[2]:
         cached = (key, _report(project, version))
@@ -100,6 +102,7 @@ def _report(project: dict, version: str) -> dict:
             }
         )
 
+    today = datetime.now(timezone.utc).date().isoformat()
     checker = link_check.Checker()
     rules = writing_rules.read()
     external: dict[str, list[dict]] = defaultdict(list)
@@ -117,6 +120,8 @@ def _report(project: dict, version: str) -> dict:
             add("heading_jump", page, line, detail)
         for line, detail in text_checks.todos(text):
             add("todo", page, line, detail)
+        if page["meta"].get("expires", "9999") < today:
+            add("expired", page, detail=page["meta"]["expires"])
         for line, word, better in text_checks.unwanted_words(text, rules):
             add("wording", page, line, word, better)
         words = text_checks.word_count(text)

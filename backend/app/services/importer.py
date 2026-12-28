@@ -25,6 +25,7 @@ RECOGNISED TOOLS, by what is in the archive:
   callouts;
 - Confluence (an HTML space export): converted to Markdown first, see
   services/import_confluence.py;
+- Word documents (.docx), one or many: see services/import_word.py;
 - Notion ("Markdown & CSV" export, ZIP of ZIPs included): ids removed,
   databases as tables, see services/import_notion.py;
 - anything else: plain Markdown, numbered prefixes (`01-intro.md`) order it.
@@ -66,6 +67,7 @@ from app.services import (
     import_mediawiki,
     import_notion,
     import_wikijs,
+    import_word,
     pages_store,
     projects_store,
     site_languages,
@@ -181,6 +183,9 @@ def _wanted(path: str) -> bool:
     if lower.endswith((".zip", ".csv")):
         # A ZIP of ZIPs and Notion's databases (services/import_notion.py).
         return not any(p.startswith(".") for p in parts)
+    if lower.endswith(".docx"):
+        # Not Word's own lock files ("~$report.docx").
+        return not name.startswith("~$") and not any(p.startswith(".") for p in parts)
     if lower.endswith((".html", ".htm")):
         # Read for Confluence exports (services/import_confluence.py); in any
         # other archive plan() lists them as not taken over.
@@ -188,6 +193,23 @@ def _wanted(path: str) -> bool:
     if lower.endswith(MARKDOWN_EXTENSIONS):
         return not any(p.startswith(".") for p in parts)
     return posixpath.splitext(lower)[1] in content_assets.CONTENT_TYPES and not any(p.startswith(".") for p in parts)
+
+
+_KNOWN_TYPES = {
+    ".pdf": "a PDF", ".doc": "an old Word document (save it as .docx)", ".odt": "an OpenDocument text (save it as .docx)",
+    ".rtf": "an RTF document (save it as .docx)", ".xls": "an Excel file", ".xlsx": "an Excel file",
+    ".ppt": "a PowerPoint file", ".pptx": "a PowerPoint file", ".zip": "an archive", ".rst": "reStructuredText",
+    ".adoc": "AsciiDoc", ".drawio": "a draw.io diagram (export it as SVG)", ".js": "a script", ".ts": "a script",
+    ".css": "a stylesheet", ".bmp": "a BMP image (save it as PNG)", ".tif": "a TIFF image (save it as PNG)",
+    ".tiff": "a TIFF image (save it as PNG)", ".heic": "an HEIC photo (save it as JPEG)",
+}
+
+
+def _why_not(path: str) -> str:
+    """Said by kind, because "not a Markdown file" does not tell anybody
+    what to do about it."""
+    kind = _KNOWN_TYPES.get(posixpath.splitext(path.lower())[1])
+    return f"this is {kind}, which a page cannot hold" if kind else "not a Markdown, image or media file"
 
 
 # What services/import_git.py packs from a clone: the same choice.
@@ -209,6 +231,13 @@ def read_archive(data: bytes, _nested: bool = False) -> tuple[dict[str, bytes], 
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as packed:
             packed.writestr("export.xml", data)
+        data = buffer.getvalue()
+    if not _nested and import_word.is_document(data):
+        # A Word document uploaded as it is. It is a ZIP itself, but not one
+        # of documents.
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as packed:
+            packed.writestr("document.docx", data)
         data = buffer.getvalue()
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
@@ -233,7 +262,7 @@ def read_archive(data: bytes, _nested: bool = False) -> tuple[dict[str, bytes], 
         names.add(path)
         if not _wanted(path):
             if not path.lower().startswith("__macosx/") and "/." not in f"/{path}":
-                skipped.append({"path": path, "reason": "not a Markdown, image or media file"})
+                skipped.append({"path": path, "reason": _why_not(path)})
             continue
         with archive.open(info) as handle:
             content = handle.read(info.file_size + 1)
@@ -405,6 +434,10 @@ def plan(data: bytes, *, project_slug: str = "", new_project_name: str = "", syn
     `published: false`; images go to `assets/sync/`, which the sync owns."""
     files, names, skipped = read_archive(data)
     warnings: list[dict] = []
+    words = [p for p in files if p.lower().endswith(".docx")]
+    word_notes: list[str] = []
+    if words:
+        files, word_notes = import_word.convert(files)
     html = [p for p in files if p.lower().endswith((".html", ".htm"))]
     if html and import_confluence.looks_like(files):
         files, order, notes = import_confluence.convert(files)
@@ -431,9 +464,11 @@ def plan(data: bytes, *, project_slug: str = "", new_project_name: str = "", syn
             skipped.append({"path": path, "reason": "CSV is only imported from a Notion export"})
         for path in [p for p in files if p.lower().endswith((".xml", ".json")) and p.split("/")[-1] not in _NAV_FILES]:
             files.pop(path)
-            skipped.append({"path": path, "reason": "not a Markdown, image or media file"})
+            skipped.append({"path": path, "reason": _why_not(path)})
         layout = detect(files, names)
-    for note in notes:
+        if words and layout.tool == "markdown":
+            layout.tool = "word"
+    for note in [*word_notes, *notes]:
         source, _, message = note.partition(": ")
         warnings.append({"source": source, "message": message})
 
@@ -640,10 +675,13 @@ def plan(data: bytes, *, project_slug: str = "", new_project_name: str = "", syn
         stems.setdefault(docs[path]["title"].lower(), path)
 
     rejected_assets: set[str] = set()
+    # Files that stay behind, and the titles of the pages that link to them.
+    left_behind: dict[str, list[str]] = {entry["path"]: [] for entry in skipped}
     for path, page in page_by_path.items():
         context = _Context(
             source=path, files=files, layout=layout, project_slug=project_slug, page_by_path=page_by_path,
             stems=stems, asset_target=asset_target, warn=page.warnings, rejected=rejected_assets,
+            left_behind=left_behind,
         )
         page.body = convert(docs[path]["body"], context)
         for message in page.warnings:
@@ -651,6 +689,12 @@ def plan(data: bytes, *, project_slug: str = "", new_project_name: str = "", syn
 
     for source in sorted(rejected_assets):
         skipped.append({"path": source, "reason": "not accepted as an image or media file"})
+    for entry in skipped:
+        used_on = list(dict.fromkeys(left_behind.get(entry["path"], [])))
+        if used_on:
+            entry["used_on"] = used_on
+    # The ones a page misses first: the rest is usually no loss.
+    skipped.sort(key=lambda entry: (not entry.get("used_on"), entry["path"]))
 
     return Plan(
         tool=layout.tool, project_slug=project_slug, project_name=project_name, new_project=new,
@@ -673,6 +717,7 @@ class _Context:
     asset_target: object
     warn: list[str]
     rejected: set[str]
+    left_behind: dict[str, list[str]] = field(default_factory=dict)
 
 
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
@@ -880,6 +925,12 @@ def _rewrite_target(raw: str, context: _Context, is_image: bool) -> str:
             return f"../assets/{context.asset_target(found)}"
         context.rejected.add(found)
         context.warn.append(f"file not imported: {path_part} ({reason})")
+        context.left_behind.setdefault(found, []).append(context.page_by_path[context.source].title)
+        return raw
+    missed = posixpath.normpath(posixpath.join(posixpath.dirname(context.source), path_part.lstrip("/")))
+    if missed in context.left_behind:
+        context.left_behind[missed].append(context.page_by_path[context.source].title)
+        context.warn.append(f"links to a file that is not imported: {path_part}")
         return raw
     context.warn.append(f"{'image' if is_image else 'link'} points nowhere in the archive: {path_part}")
     return raw

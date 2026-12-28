@@ -17,3 +17,9 @@ export function relativeTime(iso: string, lang: string, now = Date.now()): strin
   }
   return format.format(0, "minute");
 }
+
+/** Whole days since an ISO timestamp; 0 for one that can't be read. */
+export function daysSince(iso: string, now = Date.now()): number {
+  const then = Date.parse(iso);
+  return Number.isNaN(then) ? 0 : Math.max(0, Math.floor((now - then) / 86_400_000));
+}

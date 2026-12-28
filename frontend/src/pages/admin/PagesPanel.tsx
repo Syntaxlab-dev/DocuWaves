@@ -11,9 +11,11 @@ import { toast } from "sonner";
 import { api, ApiError, type BulkAction, type Category, type Page } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
-import { relativeTime } from "@/lib/time";
+import { daysSince, relativeTime } from "@/lib/time";
 import { languageName } from "@/lib/lang";
 import { useSite } from "@/lib/site";
+import { BulkProperties, type PageMetaChange } from "./BulkProperties";
+import { PageRowMenu } from "./PageRowMenu";
 
 /**
  * What the editor was opened on. A page and one of its translations are the
@@ -54,6 +56,9 @@ export function groupPages(pages: Page[], defaultLanguage: string): PageGroup[] 
   }
   return [...groups.values()];
 }
+
+/** A draft nobody has touched for this long was probably forgotten. */
+const IDLE_DRAFT_DAYS = 30;
 
 /** How long "Undo" is offered after deleting a page. */
 const UNDO_MS = 6000;
@@ -170,7 +175,12 @@ export function PagesPanel({
     return t("quality.linkedFrom").replace("{pages}", pages.length > 5 ? `${names} (+${pages.length - 5})` : names);
   }
 
-  async function runBulk(action: BulkAction, categoryTarget?: number) {
+  const [labelling, setLabelling] = useState(false);
+  async function runBulk(
+    action: BulkAction,
+    categoryTarget?: number,
+    properties?: { meta: PageMetaChange; add_tags: string[] },
+  ) {
     // The default-language row stands for the page: publishing acts on it
     // (a half-done translation stays a draft), deleting and moving take
     // every language along anyway.
@@ -191,7 +201,7 @@ export function PagesPanel({
       return;
     setBusy(true);
     try {
-      const result = await api.adminBulkPages(action, ids, categoryTarget);
+      const result = await api.adminBulkPages(action, ids, categoryTarget, properties);
       const message = t("bulk.done").replace("{n}", String(result.done.length));
       if (result.skipped.length > 0) {
         toast.warning(`${message} ${t("bulk.skipped").replace("{n}", String(result.skipped.length))}`);
@@ -313,6 +323,9 @@ export function PagesPanel({
                 ))}
             </select>
           )}
+          <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={() => setLabelling(true)}>
+            {t("bulkProps.open")}
+          </Button>
           <Button size="sm" variant="outline" className="h-7 text-[var(--danger)]" disabled={busy} onClick={() => void runBulk("delete")}>
             {t("bulk.delete")}
           </Button>
@@ -320,6 +333,16 @@ export function PagesPanel({
             {t("bulk.clear")}
           </Button>
         </div>
+      )}
+      {labelling && (
+        <BulkProperties
+          count={selected.size}
+          onClose={() => setLabelling(false)}
+          onSubmit={(meta, add_tags) => {
+            setLabelling(false);
+            void runBulk("set", undefined, { meta, add_tags });
+          }}
+        />
       )}
       <div className="mt-3 flex flex-col divide-y divide-[var(--border)] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
         {!readOnly && groups.length > 1 && (
@@ -422,6 +445,12 @@ export function PagesPanel({
                       {t("admin.lastChange")
                         .replace("{when}", relativeTime(last.date, uiLang))
                         .replace("{who}", last.author)}
+                      {!primary.published && daysSince(last.date) >= IDLE_DRAFT_DAYS && (
+                        <span className="text-[var(--warning)]">
+                          {" "}
+                          {t("admin.draftIdle").replace("{n}", String(daysSince(last.date)))}
+                        </span>
+                      )}
                     </span>
                   );
                 })()}
@@ -496,6 +525,7 @@ export function PagesPanel({
                 <StatusChip published={primary.published} />
               )}
 
+              {!readOnly && <PageRowMenu page={primary} title={group.title} onEdit={onEdit} onChanged={onChanged} />}
               {!readOnly && (
                 <Button
                   variant="ghost"

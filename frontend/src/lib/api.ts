@@ -78,6 +78,7 @@ export interface PageSummary {
 
 export interface NavPage extends PageSummary {
   sort_order: number;
+  status?: PageStatus | "";
 }
 
 /** One frozen documentation version of a project, as _versions.yml records
@@ -158,7 +159,15 @@ export interface PageMeta {
   noindex?: boolean;
   aliases?: string[];
   tags?: string[];
+  status?: PageStatus | "";
+  /** Who to ask about this page. */
+  owner?: string;
+  /** The last day (2027-01-31) on which it is right. */
+  expires?: string;
+  on_expiry?: "unpublish" | "";
 }
+
+export type PageStatus = "new" | "beta" | "deprecated";
 
 /** One place in a page that could be better (backend services/quality.py). */
 export interface QualityFinding {
@@ -181,6 +190,7 @@ export type QualityCheckCode =
   | "missing_alt"
   | "heading_jump"
   | "todo"
+  | "expired"
   | "duplicate_title"
   | "duplicate_text"
   | "long_page"
@@ -301,12 +311,13 @@ export interface Page extends PageSummary {
 
 /** What an import would do, or did (backend services/importer.py). */
 export interface ImportSummary {
-  tool: "markdown" | "mkdocs" | "gitbook" | "docusaurus" | "obsidian" | "confluence" | "notion" | "bookstack" | "wikijs" | "mediawiki";
+  tool: "word" | "markdown" | "mkdocs" | "gitbook" | "docusaurus" | "obsidian" | "confluence" | "notion" | "bookstack" | "wikijs" | "mediawiki";
   project: { slug: string; name: string; new: boolean };
   categories: { slug: string; name: string; exists: boolean; pages: { title: string; slug: string; source: string }[] }[];
   pages: number;
   assets: number;
-  skipped: { path: string; reason: string }[];
+  /** `used_on`: the pages that link to it, by title. */
+  skipped: { path: string; reason: string; used_on?: string[] }[];
   warnings: { source: string; message: string }[];
 }
 
@@ -590,7 +601,7 @@ export type ReplaceResult = {
  *  token opens a private repository for this one clone and is not stored. */
 export type GitImportSource = { url: string; branch: string; path: string; token: string };
 
-export type BulkAction = "publish" | "unpublish" | "move" | "delete";
+export type BulkAction = "publish" | "unpublish" | "move" | "delete" | "set";
 
 /** A draft's scheduled publication (backend services/scheduled_publish.py). */
 export interface PageSchedule {
@@ -610,7 +621,7 @@ export interface AdminLogEntry {
 }
 
 /** E-mail notifications an account can choose (backend services/mail_notifications.py). */
-export type NotificationKind = "review_requested" | "review_decided" | "changed";
+export type NotificationKind = "review_requested" | "review_decided" | "changed" | "mentioned" | "weekly";
 
 export interface NotificationSettings {
   email: string;
@@ -1033,6 +1044,28 @@ export interface PageTemplate {
   name: string;
   description: string;
   markdown: string;
+  /** Saved on this site (content/_templates), so it can be deleted here. */
+  own: boolean;
+}
+
+/** An author's note on a page (backend services/page_notes.py). */
+export interface PageNote {
+  id: number;
+  author: string;
+  text: string;
+  created_at: string;
+}
+
+/** A page that can be brought back (backend services/trash.py). */
+export interface DeletedPage {
+  sha: string;
+  date: string;
+  author: string;
+  project_slug: string;
+  project_name: string;
+  slug: string;
+  title: string;
+  languages: string[];
 }
 
 export interface PageInput {
@@ -1046,6 +1079,8 @@ export interface PageInput {
   slug?: string;
   /** The `revision` the editor loaded; see Page.revision. */
   base_revision?: string;
+  /** What this change is about, shown in the page's history. */
+  note?: string;
 }
 
 class ApiError extends Error {
@@ -1393,6 +1428,32 @@ export const api = {
     request<{ templates: PageTemplate[] }>(
       `/api/admin/page-templates${language ? `?language=${encodeURIComponent(language)}` : ""}`,
     ),
+  adminSaveTemplate: (data: { name: string; description: string; page_id: number }) =>
+    request("/api/admin/page-templates", { method: "POST", body: JSON.stringify(data) }),
+  adminDeleteTemplate: (slug: string) =>
+    request(`/api/admin/page-templates/${encodeURIComponent(slug)}`, { method: "DELETE" }),
+  adminDuplicatePage: (id: number) =>
+    request<{ id: number; slug: string; language: string; title: string }>(`/api/admin/pages/${id}/duplicate`, {
+      method: "POST",
+    }),
+  adminMovePageTo: (id: number, categoryId: number) =>
+    request<{ project_slug: string; slug: string; draft: boolean; links_updated: number }>(
+      `/api/admin/pages/${id}/move-to`,
+      { method: "POST", body: JSON.stringify({ category_id: categoryId }) },
+    ),
+  adminTrash: () => request<{ pages: DeletedPage[] }>("/api/admin/trash"),
+  adminRestoreDeleted: (page: Pick<DeletedPage, "sha" | "project_slug" | "slug">) =>
+    request<{ project_slug: string; category_id: number; slug: string; language: string }>("/api/admin/trash/restore", {
+      method: "POST",
+      body: JSON.stringify({ sha: page.sha, project_slug: page.project_slug, slug: page.slug }),
+    }),
+  adminPageNotes: (id: number) => request<{ notes: PageNote[] }>(`/api/admin/pages/${id}/notes`),
+  adminAddNote: (id: number, text: string) =>
+    request<{ notes: PageNote[] }>(`/api/admin/pages/${id}/notes`, { method: "POST", body: JSON.stringify({ text }) }),
+  adminDeleteNote: (id: number, noteId: number) =>
+    request<{ notes: PageNote[] }>(`/api/admin/pages/${id}/notes/${noteId}`, { method: "DELETE" }),
+  adminPeople: () => request<{ people: string[] }>("/api/admin/people"),
+  adminCalendar: () => request<{ path: string }>("/api/admin/calendar"),
   adminPublishPage: (id: number, published: boolean) =>
     request(`/api/admin/pages/${id}/publish?published=${published}`, { method: "POST" }),
   /** An empty `reviewedBy` takes the note off again. The DATE is never sent:
@@ -1455,10 +1516,15 @@ export const api = {
       method: "POST",
       body: JSON.stringify(source),
     }),
-  adminBulkPages: (action: BulkAction, pageIds: number[], categoryId?: number) =>
+  adminBulkPages: (
+    action: BulkAction,
+    pageIds: number[],
+    categoryId?: number,
+    properties?: { meta: Partial<Omit<PageMeta, "status">> & { status?: PageStatus | "" }; add_tags: string[] },
+  ) =>
     request<{ done: number[]; skipped: { id: number; reason: string }[] }>("/api/admin/pages/bulk", {
       method: "POST",
-      body: JSON.stringify({ action, page_ids: pageIds, category_id: categoryId ?? null }),
+      body: JSON.stringify({ action, page_ids: pageIds, category_id: categoryId ?? null, ...properties }),
     }),
   adminReplacePreview: (projectId: number, query: ReplaceQuery) =>
     request<ReplacePreview>(`/api/admin/projects/${projectId}/replace/preview`, {

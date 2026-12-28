@@ -62,6 +62,7 @@ from app.services import (
     content_versions,
     db,
     git_content_repo,
+    page_notes,
     page_redirects,
     preview_links_store,
     scheduled_publish,
@@ -78,7 +79,7 @@ _COLUMNS = (
     "created_at, updated_at, version, reviewed_by, reviewed_at, review_status, has_pending, meta"
 )
 
-_NAV_COLUMNS = "id, category_id, title, slug, language, sort_order"
+_NAV_COLUMNS = "id, category_id, title, slug, language, sort_order, meta"
 
 # A reviewer's name is a person's name, not a paragraph. Long enough for
 # "Dr. Maria Fernanda Gonzalez-Weber", short enough that nobody can quietly
@@ -237,7 +238,10 @@ def list_project_pages(
     with db.get_connection() as conn:
         rows = conn.execute(query, params).fetchall()
     entries = [
-        {"id": r[0], "category_id": r[1], "title": r[2], "slug": r[3], "language": r[4], "sort_order": r[5]}
+        {
+            "id": r[0], "category_id": r[1], "title": r[2], "slug": r[3], "language": r[4], "sort_order": r[5],
+            "status": _parse_meta(r[6]).get("status", ""),
+        }
         for r in rows
     ]
     return _pick_one_per_slug(entries, _priority(language))
@@ -411,7 +415,7 @@ def page_versions(project_id: int, slug: str, published_only: bool = False) -> l
     return [r[0] for r in rows]
 
 
-def _next_order(category_id: int) -> int:
+def next_order(category_id: int) -> int:
     placeholder = "%s" if db.is_postgres() else "?"
     with db.get_connection() as conn:
         row = conn.execute(
@@ -454,7 +458,7 @@ def create_page(
     # first -- the same page in two places depending on the language.
     siblings = [get_page_by_slug(project_id, slug, code, version) for code in page_languages(project_id, slug, version)]
     existing_order = next((s["sort_order"] for s in siblings if s is not None), None)
-    order = _next_order(category_id) if existing_order is None else existing_order
+    order = next_order(category_id) if existing_order is None else existing_order
     paths = content_files.write_page(
         project["slug"], category["slug"], slug, title, markdown_content, order, False, requested, version,
         # Who wrote the text -- the one person who may not approve it
@@ -524,9 +528,12 @@ def update_page(
     category_id: int,
     author: str,
     expected_revision: str = "",
+    note: str = "",
 ) -> dict | None:
+    """`note`: what this change is about, in the author's words. It becomes
+    the commit's message and so what the page's history shows."""
     with _update_lock:
-        return _update_page(page_id, title, slug, markdown_content, category_id, author, expected_revision)
+        return _update_page(page_id, title, slug, markdown_content, category_id, author, expected_revision, note)
 
 
 def _update_page(
@@ -537,6 +544,7 @@ def _update_page(
     category_id: int,
     author: str,
     expected_revision: str,
+    note: str,
 ) -> dict | None:
     current = get_page(page_id)
     if current is None:
@@ -577,10 +585,11 @@ def _update_page(
     preview_links_store.repoint_page(project["slug"], current["slug"], slug, version)
     # A scheduled publication too (services/scheduled_publish.py).
     scheduled_publish.repoint_page(project["slug"], current["slug"], slug, version)
+    page_notes.move((project["slug"], current["slug"], version), (project["slug"], slug, version))
     # And the old address keeps working for everybody else: a permanent
     # redirect to the new one, in the same commit (services/page_redirects.py).
     paths += page_redirects.record_rename(project["slug"], current["slug"], slug)
-    order = current["sort_order"] if new_category["id"] == old_category["id"] else _next_order(category_id)
+    order = current["sort_order"] if new_category["id"] == old_category["id"] else next_order(category_id)
     # A review note is a statement about a TEXT: "this wording was checked,
     # by this person, on this day". Edit the text and the statement is no
     # longer true of what the page now says, so the note goes with it --
@@ -614,7 +623,7 @@ def _update_page(
                 project["slug"], new_category["slug"], slug, current["language"], version,
                 title, markdown_content, proposal_review,
             )
-        git_content_repo.commit_and_push(paths, f"Propose changes: {title}", author)
+        git_content_repo.commit_and_push(paths, f"{title}: {note}" if note else f"Propose changes: {title}", author)
         content_sync.full_sync()
         return get_page_by_slug(current["project_id"], slug, current["language"], version)
 
@@ -630,7 +639,7 @@ def _update_page(
         reviewed_at=current["reviewed_at"] if reviewed else "",
         review=review,
     )
-    git_content_repo.commit_and_push(paths, f"Update page: {title}", author)
+    git_content_repo.commit_and_push(paths, f"{title}: {note}" if note else f"Update page: {title}", author)
     content_sync.full_sync()
     updated = get_page_by_slug(current["project_id"], slug, current["language"], version)
     # Readers only ever saw the published text, so only a change to THAT is
@@ -729,9 +738,10 @@ def set_review(page_id: int, reviewed_by: str, author: str) -> dict | None:
 
 
 def set_meta(page_id: int, meta: dict, author: str) -> dict | None:
-    """Replaces a page's optional properties (description, image, noindex,
-    aliases, tags). Per language, like the text they describe. Every other key in
-    the frontmatter stays.
+    """Sets some of a page's optional properties (content_files.META_KEYS):
+    the ones `meta` names, a blank one being taken out of the file. Per
+    language, like the text they describe. Every other key in the
+    frontmatter stays.
 
     In a project that needs approval, the ones readers get to see are
     refused on a live page: they would be a way to
@@ -744,11 +754,11 @@ def set_meta(page_id: int, meta: dict, author: str) -> dict | None:
     if project is None or category is None:
         return None
     content_versions.ensure_editable(project["slug"], current["version"])
-    wanted = content_files.page_meta(meta)
+    wanted = content_files.page_meta({**current["meta"], **meta})
     if wanted.get("aliases"):
         wanted["aliases"] = [a for a in wanted["aliases"] if a != current["slug"]]
     if review_required(project) and current["published"]:
-        if any(wanted.get(key) != current["meta"].get(key) for key in ("description", "image", "tags")):
+        if any(wanted.get(key) != current["meta"].get(key) for key in ("description", "image", "tags", "owner")):
             raise ReviewRequiredError()
     path = content_files.page_path(
         project["slug"], category["slug"], current["slug"], current["language"], current["version"]
@@ -851,6 +861,7 @@ def delete_page(page_id: int, author: str) -> None:
         # page they just created.
         preview_links_store.revoke_for_page(project["slug"], current["slug"], current["version"])
         scheduled_publish.forget_page(project["slug"], current["slug"], current["version"])
+        page_notes.forget_page(project["slug"], current["slug"], current["version"])
         git_content_repo.commit_and_push(paths, f"Remove page: {current['title']}", author)
         content_sync.full_sync()
         if current["published"]:

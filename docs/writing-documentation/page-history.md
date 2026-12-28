@@ -13,7 +13,16 @@ There is no revisions table, nothing to prune, and no retention setting. `git lo
 Open a page and pick **History**, next to Edit and Preview. It lists the commits that touched this page's file — short SHA, author, date and message, newest first. Select one and you get:
 
 - the **Markdown that version held**, and
-- a coloured **diff of what that commit changed** in this file.
+- a coloured **diff of what that commit changed** in this file. In a line that
+  was only touched, the words that differ are marked.
+
+**Compare with** puts any other version next to the opened one instead, for
+"what has changed since March". It is always told from the older version to
+the newer one.
+
+While there is something to save, the properties beside the text have a field
+**What did you change?** What you write there becomes the message in this
+list. Without it, the entry says "Update page".
 
 The history **follows renames**. Renaming a page moves its file, and the entry that did it says which name it came from, instead of the log appearing to start over on the day of the rename. A version from before a rename is read back under the name the file had then, which is what makes it readable at all.
 

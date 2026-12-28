@@ -12,6 +12,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 
 const TOOL_NAMES: Record<ImportSummary["tool"], string> = {
+  word: "Word",
   markdown: "Markdown",
   mkdocs: "MkDocs",
   gitbook: "GitBook",
@@ -122,7 +123,7 @@ export function ImportCard({
             <span className="text-xs font-medium text-[var(--muted)]">{t("import.file")}</span>
             <input
               type="file"
-              accept=".zip,application/zip,.xml,application/xml,text/xml"
+              accept=".zip,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/zip,.xml,application/xml,text/xml"
               onChange={(e) => choose(e.target.files?.[0] ?? null)}
               className="text-sm"
             />
@@ -280,7 +281,12 @@ export function ImportCard({
                 <ul className="ml-4 mt-1 list-disc text-xs">
                   {preview.skipped.slice(0, LIST_LIMIT).map((s, i) => (
                     <li key={i}>
-                      <code>{s.path}</code> – {s.reason}
+                      <code>{s.path}</code>: {s.reason}
+                      {s.used_on && (
+                        <strong className="block font-medium text-[var(--warning)]">
+                          {t("import.usedOn").replace("{pages}", s.used_on.join(", "))}
+                        </strong>
+                      )}
                     </li>
                   ))}
                   {preview.skipped.length > LIST_LIMIT && <li>…</li>}

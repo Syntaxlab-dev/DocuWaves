@@ -334,6 +334,27 @@ _SQLITE_SCHEMA = [
         UNIQUE(query, language, project_slug)
     )
     """,
+    # What the authors tell each other about a page (services/page_notes.py).
+    """
+    CREATE TABLE IF NOT EXISTS page_notes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_slug TEXT NOT NULL,
+        page_slug TEXT NOT NULL,
+        version TEXT NOT NULL DEFAULT '',
+        author TEXT NOT NULL,
+        text TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS page_notes_page ON page_notes (project_slug, page_slug, version)",
+    # When something that happens every day or week last did
+    # (services/team_mail.py), so a restart does not send it twice.
+    """
+    CREATE TABLE IF NOT EXISTS job_runs (
+        name TEXT PRIMARY KEY,
+        day TEXT NOT NULL
+    )
+    """,
     # How good a project's content was, day by day (services/quality.py).
     """
     CREATE TABLE IF NOT EXISTS quality_history (
@@ -658,6 +679,27 @@ _POSTGRES_SCHEMA = [
         first_seen TEXT NOT NULL,
         last_seen TEXT NOT NULL,
         UNIQUE(query, language, project_slug)
+    )
+    """,
+    # What the authors tell each other about a page (services/page_notes.py).
+    """
+    CREATE TABLE IF NOT EXISTS page_notes (
+        id SERIAL PRIMARY KEY,
+        project_slug TEXT NOT NULL,
+        page_slug TEXT NOT NULL,
+        version TEXT NOT NULL DEFAULT '',
+        author TEXT NOT NULL,
+        text TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS page_notes_page ON page_notes (project_slug, page_slug, version)",
+    # When something that happens every day or week last did
+    # (services/team_mail.py), so a restart does not send it twice.
+    """
+    CREATE TABLE IF NOT EXISTS job_runs (
+        name TEXT PRIMARY KEY,
+        day TEXT NOT NULL
     )
     """,
     # How good a project's content was, day by day (services/quality.py).

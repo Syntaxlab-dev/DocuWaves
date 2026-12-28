@@ -27,6 +27,16 @@ answer (English headings the author overwrites) rather than serving nothing
 at all and leaving the picker empty on, say, a French instance.
 """
 
+import logging
+from pathlib import Path
+
+import frontmatter
+import yaml
+
+from app.services import content_files, site_languages
+
+log = logging.getLogger("docuwaves")
+
 # The template ids, in the order the picker shows them. Ordered by how often
 # a documentation instance actually needs one: most pages are how-tos, API
 # references are the next biggest block, release notes are periodic, and
@@ -391,18 +401,87 @@ def get_template(template_id: str, language: str = "") -> str | None:
 
 
 def list_templates(language: str = "") -> list[dict]:
-    """Every template, in TEMPLATE_IDS order, with its Markdown included.
+    """The site's own templates first, then the ones that come with it, each
+    with its Markdown included.
 
-    The body travels with the list on purpose: there are four of them, they
+    The body travels with the list on purpose: there are few of them, they
     are a couple of kilobytes together, and the alternative is a second
     round trip at exactly the moment an author has decided to start writing.
     """
-    return [
+    return _own(language) + [
         {
             "id": template_id,
             "name": _pick(_NAMES[template_id], language),
             "description": _pick(_DESCRIPTIONS[template_id], language),
             "markdown": _pick(_BODIES[template_id], language),
+            "own": False,
         }
         for template_id in TEMPLATE_IDS
     ]
+
+
+# ---- The site's own ----
+#
+#     content/_templates/incident-report.md
+#     content/_templates/incident-report.de.md
+#
+# A file each, like a page: `title` and `description` in the frontmatter, the
+# body is what the new page starts with. In the content repository, because
+# what a team's incident report looks like is part of its documentation.
+
+_DIRECTORY = "_templates"
+MAX_OWN = 100
+
+
+def _directory() -> Path:
+    return content_files.content_root() / _DIRECTORY
+
+
+def _own(language: str) -> list[dict]:
+    if not _directory().is_dir():
+        return []
+    by_slug: dict[str, dict[str, Path]] = {}
+    for path in sorted(_directory().glob("*.md"))[: MAX_OWN * 2]:
+        slug, code = site_languages.parse_page_filename(path.stem)
+        by_slug.setdefault(slug, {})[code] = path
+    found = []
+    for slug, files in by_slug.items():
+        path = files.get(language) or files.get(site_languages.default_language()) or next(iter(files.values()))
+        try:
+            document = content_files.parse_page_document(path.read_text(encoding="utf-8-sig"))
+            about = frontmatter.loads(path.read_text(encoding="utf-8-sig")).metadata.get("description")
+        except (OSError, UnicodeDecodeError, ValueError, yaml.YAMLError):
+            log.warning("Could not read the template %s", path.name)
+            continue
+        found.append(
+            {
+                "id": f"own:{slug}",
+                "name": document["title"] or slug,
+                "description": str(about or ""),
+                "markdown": document["markdown_content"].strip() + "\n",
+                "own": True,
+            }
+        )
+    return sorted(found, key=lambda t: t["name"].casefold())
+
+
+def save_own(name: str, description: str, markdown: str) -> str:
+    """Creates the template, or replaces the one of the same name. Returns
+    the path for the commit."""
+    path = _directory() / f"{content_files.make_slug(name)}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    post = frontmatter.Post(markdown.strip(), title=name)
+    if description:
+        post["description"] = description
+    path.write_text(frontmatter.dumps(post) + "\n", encoding="utf-8")
+    return content_files.repo_relative(path)
+
+
+def delete_own(slug: str) -> list[str]:
+    """Every language of it; [] when there is none of that name."""
+    if not _directory().is_dir():
+        return []
+    paths = [p for p in _directory().glob("*.md") if site_languages.parse_page_filename(p.stem)[0] == slug]
+    for path in paths:
+        path.unlink()
+    return [content_files.repo_relative(p) for p in paths]

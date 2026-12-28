@@ -14,6 +14,8 @@ import { ActivityCard } from "@/components/ActivityCard";
 import { AdminLogCard } from "@/components/AdminLogCard";
 import { TwoFactorCard } from "@/components/TwoFactorCard";
 import { NotificationsCard } from "@/components/NotificationsCard";
+import { CalendarCard } from "@/components/CalendarCard";
+import { TrashCard } from "@/components/TrashCard";
 import { SnippetsCard } from "@/components/SnippetsCard";
 import { ReplaceCard } from "@/components/ReplaceCard";
 import { QualityCard } from "@/components/QualityCard";
@@ -555,6 +557,7 @@ function AdminShell() {
             <AccountCard />
             <TwoFactorCard />
             <NotificationsCard />
+            <CalendarCard />
           </>
         )}
         {panel === "settings" && <SettingsHome isAdmin={isAdmin} canWrite={canWrite} />}
@@ -567,6 +570,7 @@ function AdminShell() {
         )}
         {showInsights && <SearchStatsCard />}
         {panel === "quality" && <QualityCard onOpenPage={openReview} />}
+        {panel === "trash" && <TrashCard onRestored={openReview} />}
         {panel === "search-settings" && <SearchSettingsCard />}
         {showDiagnostics && <AdminDiagnosticsCard />}
         {showImport && (

@@ -34,6 +34,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { DiffView } from "@/components/DiffView";
+import { MentionTextarea } from "@/components/MentionTextarea";
 import { askConfirm } from "@/components/ConfirmDialog";
 
 type Translate = ReturnType<typeof useI18n>["t"];
@@ -404,9 +405,9 @@ function ReviewComments({
       {quote !== null && (
         <div className="mt-2 flex flex-col gap-2">
           <blockquote className="border-l-2 border-current/40 pl-2 text-xs italic opacity-90">{quote}</blockquote>
-          <Textarea
+          <MentionTextarea
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onValue={setText}
             rows={2}
             maxLength={2000}
             autoFocus

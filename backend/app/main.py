@@ -12,7 +12,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.auth_guard import AuthGuardMiddleware
 from app.routers import admin_content, api_tokens, auth, discovery, feeds, mcp, mfa, public_content, sitemap, sync, users
-from app.services import content_sync, content_versions, db, git_content_repo, metrics, quality, site_branding, scheduled_publish, seo, session_registry_store, session_secret, site_redirects
+from app.services import content_sync, content_versions, db, git_content_repo, metrics, page_expiry, quality, site_branding, scheduled_publish, seo, session_registry_store, session_secret, site_redirects, team_mail
 from app import http_responses, version
 from app.settings import settings
 
@@ -43,8 +43,20 @@ async def _scheduled_publishing() -> None:
         await asyncio.sleep(scheduled_publish.TICK_SECONDS)
         try:
             await asyncio.to_thread(scheduled_publish.run_due)
+            await asyncio.to_thread(page_expiry.run_due)
         except Exception:  # noqa: BLE001 -- logged; the next tick tries again
             log.exception("Scheduled publishing failed")
+
+
+async def _team_mail() -> None:
+    """Background loop: reminders and the weekly message (services/team_mail.py),
+    which itself knows whether today's have gone out."""
+    while True:
+        await asyncio.sleep(10 * 60)
+        try:
+            await asyncio.to_thread(team_mail.run_due)
+        except Exception:  # noqa: BLE001 -- logged; the next round tries again
+            log.exception("Sending reminders failed")
 
 
 async def _daily_quality() -> None:
@@ -110,6 +122,7 @@ async def lifespan(_app: FastAPI):
         # reindexes itself, so there is nothing for it to find.
         sync_task = asyncio.create_task(_periodic_content_sync())
     background = [asyncio.create_task(_scheduled_publishing()), asyncio.create_task(_daily_quality())]
+    background.append(asyncio.create_task(_team_mail()))
     yield
     for task in background:
         task.cancel()

@@ -27,6 +27,10 @@ A definition is plain text, at most 600 characters — or one per language,
 the same shape a project's name takes. A language without its own entry gets
 the default language's.
 
+Terms you already have in a spreadsheet come in with **From a table (CSV)**:
+two columns, term and meaning. They are added to the text field, where you can
+read them over before saving. Terms the glossary already has stay as they are.
+
 It is the file `_glossary.yml` in the content repository, so a
 [docs-as-code](/p/docuwaves/pages/docs-as-code) project can write it by hand:
 

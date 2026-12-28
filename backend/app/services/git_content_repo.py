@@ -1128,6 +1128,38 @@ def _commits(repo: git.Repo, prefix: str, max_commits: int) -> list[dict]:
     return commits
 
 
+def deleted_files(prefix: str, max_commits: int) -> list[dict]:
+    """Files under `prefix` a commit really took away, newest first: `{sha,
+    parent, date, author, path}`. With rename detection, unlike the readers
+    above: a page that was renamed or moved is still there, and only git
+    comparing the texts can tell."""
+    repo = _read_repo()
+    if repo is None:
+        return []
+    return _cached(repo, ("deleted_files", prefix, max_commits), lambda: _deleted(repo, prefix, max_commits))
+
+
+def _deleted(repo: git.Repo, prefix: str, max_commits: int) -> list[dict]:
+    try:
+        output = repo.git.execute(
+            [
+                "git", "-c", "core.quotePath=false", "log", f"-n{max_commits}", "--first-parent", "-M40%",
+                "--diff-filter=D", f"--pretty=format:{_LOG_MARKER}%H%x1f%P%x1f%aI%x1f%an", "--name-only", "--", prefix,
+            ],
+        )
+    except git.GitCommandError:
+        return []
+    found: list[dict] = []
+    commit: dict = {}
+    for line in output.splitlines():
+        if line.startswith(_LOG_MARKER):
+            sha, parents, date, author = (line[1:].split("\x1f") + [""] * 4)[:4]
+            commit = {"sha": sha, "parent": parents.split(" ")[0], "date": date, "author": author}
+        elif line and commit:
+            found.append({**commit, "path": line})
+    return found
+
+
 def blob_text(sha: str, path: str) -> str | None:
     """A file's text at a commit, through GitPython's long-lived cat-file
     process rather than one `git show` per call -- the changelog reads two

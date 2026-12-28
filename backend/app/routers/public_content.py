@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse, RedirectResponse, Response
 
 from app.services import (
+    calendar_feed,
     demo,
     categories_store,
     content_assets,
@@ -191,6 +192,7 @@ def public_get_project_nav(
                 "sort_order": page["sort_order"],
                 "language": page["language"],
                 "fallback": page["fallback"],
+                "status": page["status"],
             }
         )
 
@@ -824,3 +826,18 @@ def public_feedback_comment(body: FeedbackCommentIn, request: Request):
     if not page_feedback_store.add_comment(body.id, body.key, body.comment):
         raise HTTPException(status_code=409, detail="This note cannot be added (any more).")
     return {"recorded": True}
+
+
+@router.get(
+    "/calendar/{key}.ics",
+    summary="An account's calendar of planned publications, expiring pages and due reviews",
+    description="The address is the key (services/calendar_feed.py). 404 for a wrong or outdated one.",
+)
+def calendar(key: str):
+    if calendar_feed.account_of(key) is None:
+        raise HTTPException(status_code=404, detail="There is no such calendar.")
+    return Response(
+        calendar_feed.render(),
+        media_type="text/calendar; charset=utf-8",
+        headers={"Cache-Control": "private, max-age=900", "X-Robots-Tag": "noindex"},
+    )

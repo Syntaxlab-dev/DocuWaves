@@ -206,6 +206,7 @@ body {
    for colour-blind readers and wherever the background doesn't render. */
 .diff-view { overflow-x: auto; font-family: var(--font-mono); font-size: 0.75rem; line-height: 1.45; }
 .diff-line { display: block; white-space: pre; padding: 0 0.5rem; min-width: 100%; width: max-content; }
+.diff-line mark { border-radius: 0.2rem; background: color-mix(in srgb, currentColor 22%, transparent); color: inherit; font-weight: 600; }
 .diff-line-add { background: var(--diff-add-bg); color: var(--diff-add-ink); }
 .diff-line-del { background: var(--diff-del-bg); color: var(--diff-del-ink); }
 /* The @@ hunk header and the `diff --git`/`index`/`---`/`+++` preamble: not
