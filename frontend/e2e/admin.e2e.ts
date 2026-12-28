@@ -778,3 +778,59 @@ test("page properties and redirects are saved and take effect", async ({ page })
   await page.goto("/old/widget.html");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Setting up the widget");
 });
+
+test("building blocks work for readers and pass the accessibility check", async ({ page }) => {
+  await signIn(page);
+  const headers = { Origin: new URL(page.url()).origin };
+  const { projects } = await (await page.request.get("/api/admin/projects")).json();
+  const handbook = projects.find((p: { slug: string }) => p.slug === "handbook");
+  const { categories } = await (await page.request.get(`/api/admin/projects/${handbook.id}/categories`)).json();
+  const category = categories.find((c: { slug: string }) => c.slug === "getting-started");
+  const made = await page.request.post("/api/admin/pages", {
+    headers,
+    data: {
+      category_id: category.id,
+      title: "Building blocks",
+      markdown_content: [
+        "<!-- faq -->", "#### Can I go back?", "Yes, at any time.", "#### Is it free?", "It is.", "<!-- /faq -->",
+        "<!-- checklist -->", "- [ ] Make a backup\n- [ ] Install the update",
+        "<!-- stats -->", "- **24 h** Response time\n- **0** Cookies",
+        "<!-- video -->", "[How to install it](https://www.youtube.com/watch?v=abcdefghijk)",
+        "```csv table title=\"Sizes\"\nName;Price\nSmall;4,50\n```",
+        "```chart bar title=\"Visits\"\nMonth,2025,2026\nMay,1,2\nJune,3,4\n```",
+        "Press `kbd:Ctrl+K`.",
+      ].join("\n\n"),
+    },
+  });
+  expect(made.ok(), await made.text()).toBe(true);
+  const published = await page.request.post(`/api/admin/pages/${(await made.json()).id}/publish?published=true`, { headers });
+  expect(published.ok(), await published.text()).toBe(true);
+  const address = "/p/handbook/pages/building-blocks";
+
+  // Nothing may be asked of the video site before somebody presses play.
+  const elsewhere: string[] = [];
+  page.on("request", (r) => { if (!r.url().includes("127.0.0.1") && r.url().startsWith("http")) elsewhere.push(r.url()); });
+
+  // A question's address opens its answer, and only that one.
+  await page.goto(`${address}#q-is-it-free`);
+  await expect(page.getByText("It is.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Yes, at any time.")).toBeHidden();
+
+  // A tick is still there after coming back.
+  const box = page.getByRole("checkbox", { name: "Make a backup" });
+  await box.check();
+  await page.reload();
+  await expect(box).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Install the update" })).not.toBeChecked();
+
+  await expect(page.getByRole("img", { name: "Visits" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Sizes" })).toBeVisible();
+  expect(elsewhere).toEqual([]);
+
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    await page.goto(address);
+    await expect(page.getByRole("img", { name: "Visits" })).toBeVisible();
+    expect(await accessibilityProblems(page)).toEqual([]);
+  }
+});

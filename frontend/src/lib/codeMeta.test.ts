@@ -15,7 +15,7 @@ describe("parseCodeMeta", () => {
     expect(m.lineNumbers).toBe(false);
   });
   it("is empty for an empty meta string", () => {
-    expect(parseCodeMeta("")).toEqual({ title: "", lineNumbers: false, marked: new Set() });
+    expect(parseCodeMeta("")).toMatchObject({ title: "", lineNumbers: false, marked: new Set() });
   });
 });
 
@@ -30,5 +30,10 @@ describe("internalPage", () => {
     expect(internalPage("https://example.com/p/x/pages/y")).toBeNull();
     expect(internalPage("/p/docuwaves/c/guides")).toBeNull();
     expect(internalPage(undefined)).toBeNull();
+  });
+
+  it("reads added and removed lines, and keeps them apart from marked ones", () => {
+    const meta = parseCodeMeta("ins={2-3} del={1} {5}");
+    expect([[...meta.added], [...meta.removed], [...meta.marked]]).toEqual([[2, 3], [1], [5]]);
   });
 });

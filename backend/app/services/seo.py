@@ -61,6 +61,7 @@ from app.services import (
     pages_store,
     projects_store,
     prose,
+    rich_blocks,
     site_branding,
     site_languages,
     snippets,
@@ -585,8 +586,10 @@ def _page_meta(base: str, route: Route, lang: str, branding: dict) -> Meta | Non
     if meta.image:
         article["image"] = meta.image
 
+    questions = _faq(body)
     meta.structured = [
         article,
+        *([questions] if questions else []),
         _breadcrumbs(
             [
                 (meta.site_name, home_url(base, lang)),
@@ -597,6 +600,20 @@ def _page_meta(base: str, route: Route, lang: str, branding: dict) -> Meta | Non
         ),
     ]
     return meta
+
+
+def _faq(body: str) -> dict | None:
+    """The page's `<!-- faq -->` groups, in the form search engines read."""
+    entries = [(prose.to_prose(q), prose.to_prose(a)) for q, a in rich_blocks.faq(body)]
+    if not entries:
+        return None
+    return {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+            {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in entries if q and a
+        ],
+    }
 
 
 _BUILDERS = {"project": _project_meta, "category": _category_meta, "page": _page_meta}

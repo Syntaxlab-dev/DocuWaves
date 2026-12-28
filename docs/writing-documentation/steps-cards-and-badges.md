@@ -71,6 +71,7 @@ The colours are `info` (the default), `success`, `warning`, `danger` and
 `neutral`. On GitHub a badge shows as the code it is written as, which still
 says what it means.
 
-The [static website export](/p/docuwaves/pages/exporting-a-static-website)
-and the EPUB show badges too; steps and cards appear there as the plain
-lists they are written as.
+The static website export and the EPUB show badges too.
+
+There are many [more building blocks](/p/docuwaves/pages/more-building-blocks):
+folding text, timelines, galleries, charts and others.

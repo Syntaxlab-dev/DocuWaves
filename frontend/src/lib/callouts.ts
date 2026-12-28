@@ -10,8 +10,17 @@
  * these five kinds as coloured boxes. Anywhere else they degrade to an
  * ordinary quote that starts with "[!WARNING]" -- still readable.
  *
- * A remark plugin, run on the Markdown tree before it becomes HTML: it finds
- * a blockquote whose first line is the marker, removes the marker and tags
+ * A remark plugin, run on the Markdown tree before it becomes HTML.
+ * Two things more than GitHub: a title of one's own after the marker, and a
+ * box that folds, with `-` (closed) or `+` (open) right behind it. Obsidian
+ * writes both the same way:
+ *
+ *     > [!WARNING]- Before you upgrade
+ *     > Back up the data volume.
+ *
+ * GitHub shows those as a plain quote.
+ *
+ * It finds a blockquote whose first line is the marker, removes the marker and tags
  * the blockquote with the kind. MarkdownView's `blockquote` renderer does the
  * rest. Nothing else in the document is touched.
  */
@@ -19,7 +28,7 @@
 export const CALLOUT_KINDS = ["note", "tip", "important", "warning", "caution"] as const;
 export type CalloutKind = (typeof CALLOUT_KINDS)[number];
 
-const MARKER = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\r?\n|$)/i;
+const MARKER = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]([+-]?)(?:[ \t]+([^\r\n]*))?(?:\r?\n|$)/i;
 
 // The few mdast shapes this plugin touches, spelled out rather than pulling in
 // @types/mdast for three fields.
@@ -46,6 +55,11 @@ function walk(node: MdNode): void {
   for (const child of node.children ?? []) walk(child);
 }
 
+function plainText(node: MdNode): string {
+  if (typeof node.value === "string") return node.value;
+  return (node.children ?? []).map(plainText).join("");
+}
+
 function tagCallout(quote: MdNode): void {
   const paragraph = quote.children?.[0];
   if (paragraph?.type !== "paragraph") return;
@@ -55,8 +69,26 @@ function tagCallout(quote: MdNode): void {
   const match = MARKER.exec(text.value);
   if (!match) return;
   const kind = match[1].toLowerCase() as CalloutKind;
+  let title = match[3] ?? "";
 
   text.value = text.value.slice(match[0].length);
+  // `> [!TIP] Use `--force``: the title goes on in the nodes after the text,
+  // up to the end of the line. Its words, without their markup.
+  if (match[3] !== undefined && !match[0].endsWith("\n") && text.value === "") {
+    const rest = paragraph.children!;
+    while (rest.length > 1 && rest[1].type !== "break") {
+      const next = rest[1];
+      const end = next.type === "text" ? (next.value ?? "").indexOf("\n") : -1;
+      if (end !== -1) {
+        title += next.value!.slice(0, end);
+        next.value = next.value!.slice(end + 1);
+        break;
+      }
+      title += plainText(next);
+      rest.splice(1, 1);
+    }
+  }
+  title = title.trim();
   // The marker was the whole first line: drop what is left empty, so the box
   // does not open with a blank paragraph.
   if (text.value === "") paragraph.children!.shift();
@@ -69,6 +101,11 @@ function tagCallout(quote: MdNode): void {
     ...quote.data,
     // camelCase: hast property names are, and this is what the renderer
     // reads back from the element (it becomes data-callout in the DOM).
-    hProperties: { ...quote.data?.hProperties, dataCallout: kind },
+    hProperties: {
+      ...quote.data?.hProperties,
+      dataCallout: kind,
+      ...(title ? { dataCalloutTitle: title } : {}),
+      ...(match[2] ? { dataCalloutFold: match[2] === "-" ? "closed" : "open" } : {}),
+    },
   };
 }

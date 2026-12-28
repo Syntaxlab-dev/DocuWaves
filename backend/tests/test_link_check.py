@@ -27,7 +27,7 @@ class TestHeadingIds:
             # readable, and a fragment is percent-encoded either way.
             ("## Fehlerbehebung für Umlaute", {"fehlerbehebung-für-umlaute"}),
             # h1 and h4 are not collected, so nothing links to them.
-            ("# Title\n#### Deep", set()),
+            ("# Title\n#### Deep", {"deep"}),
             # Underscore dropped, not kept: Python's \w would keep it and the
             # browser's \p{L}\p{N} would not, which is exactly where two
             # slugifiers drift apart.
@@ -47,6 +47,21 @@ class TestHeadingIds:
 
     def test_a_longer_fence_does_not_close_a_shorter_one(self):
         assert link_check.heading_ids("````\n```\n## Still code\n````\n## Real") == {"real"}
+
+    def test_an_h4_can_be_linked_to_but_never_takes_an_h2s_address(self):
+        assert link_check.heading_ids("#### Setup\n## Setup\n##### Deeper") == {"setup", "setup-2"}
+
+    def test_folded_text_and_tabs_have_addresses_of_their_own(self):
+        markdown = (
+            "## Setup\n<!-- faq -->\n#### Can I go back?\nYes.\n##### Inside\n#### Is it free?\n<!-- /faq -->\n"
+            "<!-- tabs -->\n### Linux\n#### Step\n### `npm`\n<!-- /tabs -->\n## After"
+        )
+        assert link_check.heading_ids(markdown) == {
+            "setup", "q-can-i-go-back", "q-is-it-free", "tab-linux", "tab-npm", "after",
+        }
+
+    def test_a_group_that_is_never_closed_holds_ordinary_headings(self):
+        assert link_check.heading_ids("<!-- details -->\n## Setup") == {"setup"}
 
 
 class TestTargets:

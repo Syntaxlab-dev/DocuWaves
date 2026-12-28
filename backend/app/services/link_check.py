@@ -31,7 +31,9 @@ from app.services import categories_store, content_assets, content_versions, pag
 _LINK_RE = re.compile(r"!?\[[^\]]*\]\(\s*<?([^)\s>]+)>?[^)]*\)")
 _FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 
-_ATX_HEADING_RE = re.compile(r"^ {0,3}(#{2,3})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
+_ATX_HEADING_RE = re.compile(r"^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
+# Groups whose headings are buttons rather than sections.
+_GROUP_RE = re.compile(r"^<!--\s*(/?)(details|faq|tabs)\s*-->$", re.IGNORECASE)
 _INLINE_LINK_RE = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
 _INLINE_NOISE_RE = re.compile(r"[`*~]")
 _NON_SLUG_RE = re.compile(r"[^\w\s-]", re.UNICODE)
@@ -52,32 +54,85 @@ def _slugify_heading(text: str) -> str:
     return _SPACE_RUN_RE.sub("-", cleaned.strip()) or "section"
 
 
+def _group_end(lines: list[tuple[str, bool]], start: int, name: str) -> int | None:
+    """The line closing the group opened just before `start`, past groups of
+    the same kind inside it; None when it is never closed (it then renders
+    as ordinary headings, see lib/tabs.ts and lib/blockGroups.ts)."""
+    depth = 1
+    for index in range(start, len(lines)):
+        text, is_code = lines[index]
+        if is_code:
+            continue
+        marker = _GROUP_RE.match(text.strip())
+        if marker and marker.group(2).lower() == name:
+            depth += -1 if marker.group(1) else 1
+            if depth == 0:
+                return index
+    return None
+
+
 def heading_ids(markdown: str) -> set[str]:
     """Every anchor a page emits, with the same de-duplication suffixes the
-    renderer applies."""
-    ids: set[str] = set()
+    renderer applies: headings down to h4, `q-...` for text that folds and
+    `tab-...` for tabs."""
+    lines: list[tuple[str, bool]] = []  # (line, is it code)
     fence: str | None = None
     for line in markdown.split("\n"):
         match = _FENCE_RE.match(line)
         if fence is not None:
             if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence):
                 fence = None
+            lines.append((line, True))
             continue
         if match:
             fence = match.group(1)
-            continue
-        heading = _ATX_HEADING_RE.match(line)
-        if not heading:
-            continue
-        text = _inline_text(heading.group(2))
-        if not text:
-            continue
-        base = _slugify_heading(text)
+        lines.append((line, match is not None))
+
+    ids: set[str] = set()
+    headings: list[tuple[int, str]] = []
+
+    def scan(start: int, end: int, group: str) -> None:
+        # In a group the first heading's level names its parts, and no other
+        # heading in there gets an address.
+        part_level = 0
+        index = start
+        while index < end:
+            text, is_code = lines[index]
+            index += 1
+            if is_code:
+                continue
+            marker = _GROUP_RE.match(text.strip())
+            if marker and not marker.group(1):
+                name = marker.group(2).lower()
+                closing = _group_end(lines, index, name)
+                if closing is not None and closing < end:
+                    scan(index, closing, name)
+                    index = closing + 1
+                continue
+            heading = _ATX_HEADING_RE.match(text)
+            title = _inline_text(heading.group(2)) if heading else ""
+            if not heading or not title:
+                continue
+            level = len(heading.group(1))
+            if not group:
+                if 2 <= level <= 4:
+                    headings.append((level, title))
+                continue
+            part_level = part_level or level
+            if level == part_level:
+                ids.add(f"{'tab' if group == 'tabs' else 'q'}-{_slugify_heading(title)}")
+
+    scan(0, len(lines), "")
+
+    # h2 and h3 first, as in headings.ts: an h4 never takes their address.
+    used: set[str] = set()
+    for _, title in sorted(headings, key=lambda h: h[0] == 4):
+        base = _slugify_heading(title)
         candidate, n = base, 2
-        while candidate in ids:
+        while candidate in used:
             candidate, n = f"{base}-{n}", n + 1
-        ids.add(candidate)
-    return ids
+        used.add(candidate)
+    return ids | used
 
 
 def _targets(markdown: str) -> list[str]:

@@ -41,12 +41,13 @@ from app.services import (
     content_versions,
     pages_store,
     projects_store,
+    rich_blocks,
     site_branding,
     site_languages,
     snippets,
 )
 
-_CALLOUT = re.compile(r"^<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(?:<br>\s*)?", re.IGNORECASE)
+_CALLOUT = re.compile(r"^<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][+-]?(?:[ \t]+([^\n]*?))?(?:<br>|(?=\n|</p>))\s*", re.IGNORECASE)
 _CALLOUT_LABELS = {
     "de": {"note": "Hinweis", "tip": "Tipp", "important": "Wichtig", "warning": "Warnung", "caution": "Vorsicht"},
     "en": {"note": "Note", "tip": "Tip", "important": "Important", "warning": "Warning", "caution": "Caution"},
@@ -75,6 +76,7 @@ def _renderer() -> MarkdownIt:
 
     md.add_render_rule("html_block", html_block)
     md.add_render_rule("html_inline", html_inline)
+    rich_blocks.install(md)
     return md
 
 
@@ -84,10 +86,10 @@ _BADGE = re.compile(r"<code>badge:(?:(info|success|warning|danger|neutral):)?([^
 def _badges(rendered: str) -> str:
     """`badge:Beta` written as inline code is a small label on the site
     (frontend lib/blocks.ts); here too, rather than code nobody wrote."""
-    return _BADGE.sub(
+    return rich_blocks.inline(_BADGE.sub(
         lambda m: f'<span class="badge badge-{(m.group(1) or "info").lower()}">{m.group(2).strip()}</span>',
         rendered,
-    )
+    ))
 
 
 def _callouts(rendered: str, language: str) -> str:
@@ -102,7 +104,7 @@ def _callouts(rendered: str, language: str) -> str:
         rest = "<p>" + body.lstrip()[inner.end():]
         if rest.startswith("<p></p>"):
             rest = rest[len("<p></p>"):]
-        return f'<aside class="callout callout-{kind}"><strong>{labels[kind]}</strong>\n{rest}</aside>'
+        return f'<aside class="callout callout-{kind}"><strong>{(inner.group(2) or "").strip() or labels[kind]}</strong>\n{rest}</aside>'
 
     return re.sub(r"<blockquote>\n(.*?)</blockquote>", replace, rendered, flags=re.DOTALL)
 
@@ -162,6 +164,14 @@ img{max-width:100%}blockquote{margin:0;padding:0 16px;border-left:3px solid var(
 .tiles{list-style:none;padding:0;display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
 .tiles li{border:1px solid var(--border);border-radius:10px;padding:14px}
 .badge{display:inline-block;padding:0 .5em;border-radius:999px;font-size:.75em;font-weight:600;border:1px solid currentColor;color:#3b82f6}
+.folds details{border:1px solid var(--border);border-radius:8px;padding:8px 14px;margin:8px 0}.folds summary{font-weight:600;cursor:pointer}
+.columns{display:grid;gap:0 24px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.timeline,.stats,.files,.files ul,.cards{list-style:none;padding-left:0}.files ul{padding-left:20px}.files{font-family:ui-monospace,monospace;font-size:14px}
+.timeline>li{border-left:2px solid var(--border);padding:0 0 10px 14px}.timeline>li>strong:first-child{display:block}
+.stats,.cards{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.stats>li,.cards>li{border:1px solid var(--border);border-radius:8px;padding:12px}
+.stats strong{display:block;font-size:26px}.gallery{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+.compare{display:grid;gap:12px;grid-template-columns:1fr 1fr}.button a{display:inline-block;border:1px solid var(--accent);border-radius:8px;padding:6px 16px;text-decoration:none;font-weight:600}
+kbd{border:1px solid var(--border);border-bottom-width:2px;border-radius:4px;padding:0 5px;font-size:.85em}.color-swatch{display:inline-block;width:.85em;height:.85em;margin-right:4px;border:1px solid var(--border);border-radius:3px}
 .badge-success{color:#16a34a}.badge-warning{color:#d97706}.badge-danger{color:#dc2626}.badge-neutral{color:var(--muted)}footer{color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
 @media (max-width:760px){.layout{grid-template-columns:1fr}nav{border-bottom:1px solid var(--border)}}
 """

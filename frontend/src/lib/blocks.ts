@@ -1,35 +1,43 @@
 /**
- * Three small blocks, written so the page still reads right anywhere else
- * Markdown is shown (GitHub, an editor, the content repo) -- the same rule
- * tabs and callouts follow (lib/tabs.ts, lib/callouts.ts):
+ * Small blocks, written so the page still reads right anywhere else Markdown
+ * is shown (GitHub, an editor, the content repo) -- the same rule tabs and
+ * callouts follow (lib/tabs.ts, lib/callouts.ts). A comment on a line of its
+ * own says how the list or paragraph AFTER it is shown:
  *
- * STEPS: a list after `<!-- steps -->` is shown as numbered steps, each
- * with a big number and a line down to the next.
+ *     <!-- steps -->        a list as numbered steps, joined by a line
+ *     <!-- cards -->        a list as a grid of cards; a link in an item makes
+ *                           the whole card clickable
+ *     <!-- timeline -->     a list as a timeline; bold text first is the date
+ *     <!-- stats -->        a list as large numbers; bold text first is the number
+ *     <!-- files -->        a nested list as a folder tree
+ *     <!-- definitions -->  a list as terms (bold text first) and explanations
+ *     <!-- checklist -->    a task list the reader ticks off, remembered in
+ *                           their browser
+ *     <!-- gallery -->      images in a grid
+ *     <!-- compare -->      two images under a slider
+ *     <!-- button -->       links as buttons
+ *     <!-- video -->        a link to a YouTube, Vimeo or PeerTube video as a
+ *                           player that loads on click
  *
- *     <!-- steps -->
+ * And inline code that starts with a word and a colon:
  *
- *     1. **Download** the installer.
- *     2. **Run** it and follow the prompts.
+ *     `badge:Beta`, `badge:success:New`   a small label, optionally coloured
+ *     `kbd:Ctrl+K`                        keys
+ *     `#3451b2`                           a colour code shows its colour
  *
- * CARDS: a list after `<!-- cards -->` is shown as a grid of cards. A link
- * in an item makes the whole card clickable.
+ * On GitHub the comments are invisible and what is left is an ordinary list,
+ * image or link; a badge shows as the code `badge:Beta`, which still says what
+ * it means. A marker not followed by what it is for is simply dropped.
  *
- *     <!-- cards -->
- *
- *     - **[Install](/p/docs/pages/install)** Get it running in five minutes.
- *     - **[Configure](/p/docs/pages/config)** Every setting explained.
- *
- * BADGES: inline code starting with `badge:` is a small label, optionally
- * with a colour: `badge:Beta`, `badge:success:New`, `badge:warning:Deprecated`.
- *
- * On GitHub the comments are invisible and what is left is an ordinary list;
- * a badge shows as the code `badge:Beta`, which still says what it means.
- * A marker not followed by a list is simply dropped.
+ * Blocks around other blocks (folding text, columns) are in lib/blockGroups.ts.
  */
 
-const STEPS = /^<!--\s*steps\s*-->$/i;
-const CARDS = /^<!--\s*cards\s*-->$/i;
+const LISTS = ["steps", "cards", "timeline", "stats", "files", "definitions", "checklist"] as const;
+const PARAGRAPHS = ["compare", "button", "video"] as const;
+const MARKER = new RegExp(`^<!--\\s*(${[...LISTS, ...PARAGRAPHS, "gallery"].join("|")})\\s*-->$`, "i");
 const BADGE = /^badge:(?:(info|success|warning|danger|neutral):)?(.+)$/i;
+const KEYS = /^kbd:(.+)$/i;
+const COLOR = /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i;
 
 type MdNode = {
   type: string;
@@ -45,12 +53,9 @@ export function remarkBlocks() {
   };
 }
 
-function marker(node: MdNode | undefined): "steps" | "cards" | null {
+function marker(node: MdNode | undefined): string | null {
   if (node?.type !== "html" || typeof node.value !== "string") return null;
-  const text = node.value.trim();
-  if (STEPS.test(text)) return "steps";
-  if (CARDS.test(text)) return "cards";
-  return null;
+  return MARKER.exec(node.value.trim())?.[1].toLowerCase() ?? null;
 }
 
 function addClass(node: MdNode, name: string) {
@@ -60,11 +65,112 @@ function addClass(node: MdNode, name: string) {
   properties.className = [...existing, name];
 }
 
-function firstLink(node: MdNode): MdNode | null {
-  if (node.type === "link") return node;
+function first(node: MdNode, type: string): MdNode | null {
+  if (node.type === type) return node;
   for (const child of node.children ?? []) {
-    const found = firstLink(child);
+    const found = first(child, type);
     if (found) return found;
+  }
+  return null;
+}
+
+function text(node: MdNode): string {
+  if (typeof node.value === "string") return node.value;
+  return (node.children ?? []).map(text).join("");
+}
+
+function element(tag: string, properties: Record<string, unknown>, children: MdNode[]): MdNode {
+  return { type: "richBlock", data: { hName: tag, hProperties: properties }, children };
+}
+
+/** What `next` becomes under this marker: itself with a class, or something
+ *  else in its place. Null when the marker is not meant for it. */
+function shown(kind: string, next: MdNode): MdNode | null {
+  if ((LISTS as readonly string[]).includes(kind) || (kind === "gallery" && next.type === "list")) {
+    if (next.type !== "list") return null;
+    if (kind === "definitions") return definitions(next);
+    addClass(next, kind);
+    if (kind === "cards") {
+      for (const item of next.children ?? []) {
+        addClass(item, "card");
+        if (first(item, "link")) addClass(item, "card-linked");
+      }
+    }
+    if (kind === "files") markFolders(next);
+    return kind === "checklist" ? element("div", { dataChecklist: "true" }, [next]) : next;
+  }
+  if (next.type !== "paragraph") return null;
+  if (kind === "gallery") {
+    addClass(next, "gallery");
+    return next;
+  }
+  if (kind === "button") {
+    if (!first(next, "link")) return null;
+    addClass(next, "buttons");
+    return next;
+  }
+  if (kind === "compare") {
+    const images = (next.children ?? []).filter((child) => child.type === "image");
+    return images.length === 2 ? element("div", { dataCompare: "true" }, images) : null;
+  }
+  const link = first(next, "link");
+  return link ? element("div", { dataVideo: link.url ?? "", dataVideoTitle: text(link) }, [next]) : null;
+}
+
+/** A folder is what has something in it, or a name that ends in a slash. */
+function markFolders(list: MdNode): void {
+  for (const item of list.children ?? []) {
+    const inside = (item.children ?? []).find((child) => child.type === "list");
+    const name = (item.children ?? []).filter((child) => child !== inside).map(text).join("");
+    addClass(item, inside || /^\S*\/(\s|$)/.test(name) ? "folder" : "file");
+    if (inside) markFolders(inside);
+  }
+}
+
+function definitions(list: MdNode): MdNode {
+  return element(
+    "dl",
+    { className: ["definitions"] },
+    (list.children ?? []).map((item) => {
+      const [opening, ...others] = item.children ?? [];
+      const [term, ...rest] = opening?.children ?? [];
+      if (opening?.type !== "paragraph" || term?.type !== "strong") {
+        return element("div", {}, [element("dd", {}, item.children ?? [])]);
+      }
+      // "**Term**: explanation" -- the colon belongs to the list, not to it.
+      if (rest[0]?.type === "text") rest[0] = { ...rest[0], value: (rest[0].value ?? "").replace(/^\s*[:–—-]?\s*/, "") };
+      return element("div", {}, [
+        element("dt", {}, term.children ?? []),
+        element("dd", {}, [...(rest.length ? [{ ...opening, children: rest }] : []), ...others]),
+      ]);
+    }),
+  );
+}
+
+function inline(value: string): MdNode | null {
+  const badge = BADGE.exec(value);
+  if (badge && badge[2].trim()) {
+    return {
+      type: "badge",
+      data: { hName: "span", hProperties: { className: ["badge", `badge-${(badge[1] ?? "info").toLowerCase()}`] } },
+      children: [{ type: "text", value: badge[2].trim() }],
+    };
+  }
+  const keys = KEYS.exec(value)?.[1].trim();
+  if (keys) {
+    // A plus between two keys joins them; one at the end is the key itself.
+    const names = keys.split(/(?<=[^+\s])\s*\+\s*(?=.)/).filter(Boolean);
+    const children = names.flatMap((name, i): MdNode[] => [
+      ...(i ? [{ type: "text", value: "+" }] : []),
+      element("kbd", {}, [{ type: "text", value: name }]),
+    ]);
+    return element("span", { className: ["keys"] }, children);
+  }
+  if (COLOR.test(value)) {
+    return element("span", { className: ["color-code"] }, [
+      element("span", { className: ["color-swatch"], style: `background:${value}`, ariaHidden: "true" }, []),
+      element("code", {}, [{ type: "text", value }]),
+    ]);
   }
   return null;
 }
@@ -76,33 +182,16 @@ function walk(node: MdNode): void {
     const child = children[i];
     const kind = marker(child);
     if (kind) {
-      const next = children[i + 1];
-      if (next?.type === "list") {
-        addClass(next, kind === "steps" ? "steps" : "cards");
-        if (kind === "cards") {
-          for (const item of next.children ?? []) {
-            addClass(item, "card");
-            if (firstLink(item)) addClass(item, "card-linked");
-          }
-        }
-      }
+      const replacement = children[i + 1] ? shown(kind, children[i + 1]) : null;
+      if (replacement) children[i + 1] = replacement;
       children.splice(i, 1);
       i -= 1;
       continue;
     }
     if (child.type === "inlineCode" && typeof child.value === "string") {
-      const badge = BADGE.exec(child.value.trim());
-      if (badge && badge[2].trim()) {
-        children[i] = {
-          type: "badge",
-          data: {
-            hName: "span",
-            hProperties: { className: ["badge", `badge-${(badge[1] ?? "info").toLowerCase()}`] },
-          },
-          children: [{ type: "text", value: badge[2].trim() }],
-        };
-        continue;
-      }
+      const replacement = inline(child.value.trim());
+      if (replacement) children[i] = replacement;
+      continue;
     }
     walk(child);
   }

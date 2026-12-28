@@ -1,3 +1,4 @@
+import { BLOCK_TEMPLATES } from "@/lib/blockTemplates";
 import { useI18n } from "@/lib/i18n";
 
 /**
@@ -25,10 +26,15 @@ const ROWS: { key: string; syntax: string }[] = [
   { key: "cheat.numbered", syntax: "1. one\n2. two" },
   { key: "cheat.quote", syntax: "> note" },
   { key: "cheat.callout", syntax: "> [!TIP]\n> Text" },
+  { key: "cheat.calloutTitle", syntax: "> [!TIP]- Title\n> Text" },
+  { key: "cheat.badge", syntax: "`badge:success:New`" },
+  { key: "cheat.keys", syntax: "`kbd:Ctrl+K`" },
+  { key: "cheat.color", syntax: "`#3451b2`" },
   { key: "cheat.tabs", syntax: "<!-- tabs -->\n#### macOS\n…\n#### Linux\n…\n<!-- /tabs -->" },
   { key: "cheat.variable", syntax: "{{version}}" },
   { key: "cheat.snippet", syntax: "<!-- snippet: name -->" },
   { key: "cheat.codeTitle", syntax: "```python title=\"app.py\"\n…\n```" },
+  { key: "cheat.diff", syntax: "```js ins={2} del={1}\n…\n```" },
   { key: "cheat.table", syntax: "| a | b |\n|---|---|\n| 1 | 2 |" },
   { key: "cheat.rule", syntax: "---" },
   { key: "cheat.math", syntax: "$E = mc^2$" },
@@ -66,6 +72,25 @@ export function MarkdownCheatSheet() {
               ))}
             </tbody>
           </table>
+          {/* A second level of folding: seventeen blocks would push the
+              everyday syntax above them out of sight. */}
+          <details className="mt-2">
+            <summary className="cursor-pointer text-[var(--muted)]">{t("cheat.blocks")}</summary>
+            <table className="w-full">
+              <tbody>
+                {BLOCK_TEMPLATES.map((block) => (
+                  <tr key={block.key} className="align-top">
+                    <th scope="row" className="w-2/5 py-1 pr-3 text-left font-normal text-[var(--muted)]">
+                      {t(`visual.${block.key}` as never)}
+                    </th>
+                    <td className="py-1">
+                      <code className="font-mono text-xs whitespace-pre">{block.markdown.trim()}</code>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
         </div>
 
         <div>

@@ -55,3 +55,5 @@ ordinary text, so a typo never swallows half a page.
   paper has nothing to click.
 - Headings inside a tab group stay out of **On this page**: they would link
   to something the reader may not be looking at.
+- **A link can open a tab**: the page's address with `#tab-` and the tab's
+  name in small letters, such as `#tab-linux`.

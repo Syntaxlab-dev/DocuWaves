@@ -41,7 +41,23 @@ import {
   Strikethrough,
   Table,
   Undo2,
+  BarChart3,
+  CircleHelp,
+  Clock,
+  FolderTree,
+  Gauge,
+  Images,
+  ListCollapse,
+  MousePointerClick,
+  Play,
+  SquareSplitHorizontal,
+  SquareTerminal,
+  BookA,
+  ListTodo,
+  Sheet,
+  type LucideIcon,
 } from "lucide-react";
+import { BLOCK_TEMPLATES } from "@/lib/blockTemplates";
 import {
   createCodeBlockCommand,
   insertHrCommand,
@@ -73,6 +89,26 @@ import { createVisualEditor, type VisualHandle, type VisualWhere } from "./milkd
 import { CALLOUT_KINDS, insertMathCommand, insertTabsCommand, setCalloutCommand } from "./extensions";
 
 /** What can be inserted with the { } button: variable names and snippets. */
+const BLOCK_ICONS: Record<string, LucideIcon> = {
+  steps: ListChecks,
+  cards: LayoutGrid,
+  details: ListCollapse,
+  faq: CircleHelp,
+  columns: Columns3,
+  timeline: Clock,
+  stats: Gauge,
+  files: FolderTree,
+  definitions: BookA,
+  checklist: ListTodo,
+  gallery: Images,
+  compare: SquareSplitHorizontal,
+  button: MousePointerClick,
+  video: Play,
+  csv: Sheet,
+  chart: BarChart3,
+  terminal: SquareTerminal,
+};
+
 export interface Insertables {
   variables: string[];
   snippets: string[];
@@ -292,19 +328,12 @@ const VisualEditor = forwardRef<VisualEditorHandle, Props>(function VisualEditor
         handleRef.current?.run(setCalloutCommand, kind);
       },
     })),
-    {
-      label: t("visual.steps"),
-      words: "steps procedure howto",
-      icon: ListChecks,
-      action: () => handleRef.current?.insertMarkdown("<!-- steps -->\n\n1. **First** step\n2. **Second** step\n"),
-    },
-    {
-      label: t("visual.cards"),
-      words: "cards grid overview",
-      icon: LayoutGrid,
-      action: () =>
-        handleRef.current?.insertMarkdown("<!-- cards -->\n\n- **[First card](./)** What it is about.\n- **[Second card](./)** What it is about.\n"),
-    },
+    ...BLOCK_TEMPLATES.map((block) => ({
+      label: t(`visual.${block.key}` as never),
+      words: block.words,
+      icon: BLOCK_ICONS[block.key] ?? LayoutGrid,
+      action: () => handleRef.current?.insertMarkdown(block.markdown),
+    })),
     { label: t("visual.codeBlock"), words: "code block pre", icon: SquareCode, action: run(createCodeBlockCommand) },
     { label: t("visual.table"), words: "table grid", icon: Table, action: run(insertTableCommand, { row: 3, col: 3 }) },
     { label: t("visual.image"), words: "image picture img", icon: ImagePlus, action: () => fileInput.current?.click() },

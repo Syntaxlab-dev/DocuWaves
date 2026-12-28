@@ -31,6 +31,10 @@ _IMAGE_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 _LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 _TAG_RE = re.compile(r"<[^>]{0,200}>")
 _NOISE_RE = re.compile(r"[`*~]+")
+# What marks a block or a label rather than being text: `badge:success:New`,
+# `kbd:Ctrl+K`, `[!WARNING]-` at the start of a callout.
+_BLOCK_WORD_RE = re.compile(r"`(?:badge:(?:(?:info|success|warning|danger|neutral):)?|kbd:)", re.IGNORECASE)
+_CALLOUT_RE = re.compile(r"^\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][+-]?\s*", re.IGNORECASE)
 _SPACE_RE = re.compile(r"\s+")
 
 _HEADING_MARKER_RE = re.compile(r"^\s{0,3}#{1,6}\s*")
@@ -57,6 +61,7 @@ def clip(text: str, limit: int) -> str:
 
 def _inline(text: str) -> str:
     """Strip the inline markers that survive a line-level pass."""
+    text = _BLOCK_WORD_RE.sub("`", _CALLOUT_RE.sub("", text))
     text = _IMAGE_RE.sub("", text)
     text = _LINK_RE.sub(r"\1", text)  # link text, without the URL
     text = _TAG_RE.sub("", text)
