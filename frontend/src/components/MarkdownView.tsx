@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
-import { AlertOctagon, AlertTriangle, Info, Lightbulb, MessageSquareWarning, type LucideIcon } from "lucide-react";
-import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
+import { AlertOctagon, AlertTriangle, Info, Lightbulb, MessageSquareWarning, WrapText, type LucideIcon } from "lucide-react";
+import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import type { Pluggable } from "unified";
@@ -10,11 +10,13 @@ import { Compare } from "@/components/blocks/Compare";
 import { CsvTable } from "@/components/blocks/CsvTable";
 import { DataChart } from "@/components/blocks/DataChart";
 import { Fold } from "@/components/blocks/Fold";
+import { OwnValuesForm } from "@/components/blocks/OwnValues";
 import { Video } from "@/components/blocks/Video";
 import { CopyButton } from "@/components/CopyButton";
 import { GlossaryTerm } from "@/components/GlossaryTerm";
 import { MermaidDiagram } from "@/components/MermaidDiagram";
 import { OpenApiReference } from "@/components/OpenApiReference";
+import { SmartTable } from "@/components/SmartTable";
 import { Tabs } from "@/components/Tabs";
 import { remarkBlockGroups } from "@/lib/blockGroups";
 import { remarkBlocks } from "@/lib/blocks";
@@ -22,6 +24,8 @@ import { remarkCallouts, type CalloutKind } from "@/lib/callouts";
 import { rehypeGlossary, type GlossaryEntry } from "@/lib/glossary";
 import { collectHeadings, stripRedundantTitle } from "@/lib/headings";
 import { useI18n } from "@/lib/i18n";
+import { remarkOwnValues, useOwnValues, type ValueField } from "@/lib/ownValues";
+import { setReaderPrefs, useReaderPrefs } from "@/lib/readerPrefs";
 import { remarkTabs } from "@/lib/tabs";
 import { commandsOf, TERMINAL_LANGUAGES } from "@/lib/terminal";
 import { InsideLink, ZoomImage } from "@/components/ZoomImage";
@@ -115,8 +119,12 @@ export function MarkdownView({
   title,
   lang,
   glossary,
+  imageSizes,
 }: {
   content: string;
+  /** Width and height of the page's images, by the path as written: the
+   *  browser keeps their place free, and the text does not jump. */
+  imageSizes?: Record<string, [number, number]>;
   /** The project's glossary: the first use of each term gets a tooltip. */
   glossary?: GlossaryEntry[];
   projectSlug?: string;
@@ -163,225 +171,240 @@ export function MarkdownView({
     [glossaryPlugin, highlight, katex],
   );
 
+  const ownValues = useOwnValues();
+  // remark-math finds $inline$ and $$display$$; rehype-katex turns
+  // what it found into markup. KaTeX rather than MathJax: it renders
+  // synchronously, in one pass, with no layout reflow afterwards --
+  // which matters because these pages are also printed.
+  // remarkCallouts: GitHub's `> [!WARNING]` boxes, see lib/callouts.ts.
+  // remarkTabs: `<!-- tabs -->` groups, see lib/tabs.ts.
+  // remarkBlockGroups: folding text and columns, see lib/blockGroups.ts.
+  // remarkBlocks: steps, cards, badges and the like, see lib/blocks.ts.
+  // remarkOwnValues: the reader's own domain in the examples.
+  const remarkPlugins = useMemo(
+    (): Pluggable[] => [remarkGfm, remarkMath, remarkTabs, remarkBlockGroups, remarkCallouts, remarkBlocks, remarkOwnValues(ownValues)],
+    [ownValues],
+  );
+
+  // Kept from render to render: with a new function for every element each
+  // time, React would take every table, tab and field in the page for a new
+  // one, and what a reader sorted, opened or is typing into would be gone.
+  const components = useMemo(
+    (): Components => ({
+      // `node` is react-markdown's own hast node -- destructured out
+      // (and never used) purely so the spread below doesn't put it on
+      // the DOM element, which React would warn about.
+      img({ node, src, alt, ...props }) {
+        void node;
+        const raw = typeof src === "string" ? src : "";
+        const resolved = resolveImageSrc(raw, projectSlug, categorySlug, versionDir);
+
+        // A video or audio file written with image syntax -- `![A short
+        // tour](../assets/tour.mp4)`. Markdown has no element of its own
+        // for media, and the alternative would be raw HTML in pages,
+        // which means turning on rehype-raw and accepting arbitrary
+        // markup from the content repo. This asks for no new syntax an
+        // author has to learn, and renders as a plain link anywhere else
+        // the file is read.
+        const kind = mediaKind(raw);
+        if (kind && resolved) {
+          const Tag = kind;
+          return (
+            <Tag
+              src={resolved}
+              controls
+              preload="metadata"
+              className="my-4 w-full rounded-lg"
+              // The alt text is the only description there is, so it
+              // becomes the accessible name rather than being dropped.
+              aria-label={alt || undefined}
+            >
+              {/* Shown by browsers that cannot play the format at all. */}
+              <a href={resolved}>{alt || resolved}</a>
+            </Tag>
+          );
+        }
+
+        const image = (
+          <ZoomImage
+            {...props}
+            // undefined, never "": a src of "" makes the browser
+            // re-request the current page as an image. Empty is what
+            // urlTransform returns for a protocol it refuses.
+            src={resolved || undefined}
+            alt={alt ?? ""}
+            width={imageSizes?.[raw]?.[0]}
+            height={imageSizes?.[raw]?.[1]}
+            loading="lazy"
+            decoding="async"
+          />
+        );
+        // `![Alt](x.png "Caption")`: the title becomes a visible caption
+        // under the image. Spans, not <figure>: the image sits inside a
+        // paragraph, where a figure is not allowed.
+        if (typeof props.title === "string" && props.title.trim()) {
+          return (
+            <span className="image-figure">
+              {image}
+              <span className="image-caption">{props.title}</span>
+            </span>
+          );
+        }
+        return image;
+      },
+      // Wide tables scroll sideways in place on a phone instead of
+      // widening the page (index.css .table-wrap).
+      table({ node, children }) {
+        return <SmartTable rows={cellTexts(node)}>{children}</SmartTable>;
+      },
+      a({ node, children, ...props }) {
+        void node;
+        return (
+          <InsideLink.Provider value={true}>
+            <PreviewLink {...props}>{children}</PreviewLink>
+          </InsideLink.Provider>
+        );
+      },
+      h2({ node, children, ...props }) {
+        return (
+          <Heading tag="h2" id={headingIds.get(node?.position?.start.line ?? -1)} label={t("page.headingAnchor")} {...props}>
+            {children}
+          </Heading>
+        );
+      },
+      h3({ node, children, ...props }) {
+        return (
+          <Heading tag="h3" id={headingIds.get(node?.position?.start.line ?? -1)} label={t("page.headingAnchor")} {...props}>
+            {children}
+          </Heading>
+        );
+      },
+      h4({ node, children, ...props }) {
+        return (
+          <Heading tag="h4" id={headingIds.get(node?.position?.start.line ?? -1)} label={t("page.headingAnchor")} {...props}>
+            {children}
+          </Heading>
+        );
+      },
+      details({ node, children, ...props }) {
+        void node;
+        return <Fold {...props}>{children}</Fold>;
+      },
+      input({ node, ...props }) {
+        void node;
+        return <TaskCheckbox {...props} />;
+      },
+      li({ node, children, ...props }) {
+        const className = node?.properties?.className;
+        const item = <li {...props}>{children}</li>;
+        if (!node || !Array.isArray(className) || !className.includes("task-list-item")) return item;
+        return <ChecklistItem.Provider value={taskText(node)}>{item}</ChecklistItem.Provider>;
+      },
+      pre({ node, children, ...props }) {
+        // A ```mermaid block is a picture, not code -- everything else
+        // stays the fenced block it always was.
+        const diagram = fencedSource(node, "mermaid");
+        if (diagram !== null) return <MermaidDiagram code={diagram} />;
+        // A ```openapi block is an API reference, see OpenApiReference.
+        const spec = fencedSource(node, "openapi");
+        if (spec !== null) return <OpenApiReference source={spec} />;
+        const { title, language, lineNumbers, marked, added, removed, lines, words } = codeInfo(node);
+        const source = language === "csv" || language === "chart" ? (fencedSource(node, language) ?? "") : "";
+        if (language === "csv" && words.includes("table")) return <CsvTable source={source} title={title} />;
+        if (language === "chart") {
+          return <DataChart source={source} kind={words.includes("line") ? "line" : "bar"} title={title} />;
+        }
+        return (
+          <CodeBlock
+            title={title}
+            language={language}
+            lineNumbers={lineNumbers}
+            marked={marked}
+            added={added}
+            removed={removed}
+            lines={lines}
+            {...props}
+          >
+            {children}
+          </CodeBlock>
+        );
+      },
+      div({ node, children, ...props }) {
+        if (node?.properties?.dataTabs !== undefined) {
+          const labels = (node.children ?? [])
+            .filter((child): child is Element => child.type === "element")
+            .map((panel) => String(panel.properties?.dataTabLabel ?? ""));
+          return <Tabs labels={labels}>{children}</Tabs>;
+        }
+        // A panel: Tabs wraps it in the element that does the showing
+        // and hiding, so it adds no box of its own.
+        if (node?.properties?.dataTabLabel !== undefined) return <>{children}</>;
+        if (node?.properties?.dataCompare !== undefined) return <Compare>{children}</Compare>;
+        if (typeof node?.properties?.dataValues === "string") {
+          return <OwnValuesForm fields={JSON.parse(node.properties.dataValues) as ValueField[]} />;
+        }
+        if (node?.properties?.dataChecklist !== undefined) return <Checklist>{children}</Checklist>;
+        if (node?.properties?.dataVideo !== undefined) {
+          return (
+            <Video url={String(node.properties.dataVideo)} title={String(node.properties.dataVideoTitle ?? "")}>
+              {children}
+            </Video>
+          );
+        }
+        return <div {...props}>{children}</div>;
+      },
+      span({ node, children, ...props }) {
+        const index = node?.properties?.dataGlossary;
+        const entry = index !== undefined && glossary ? glossary[Number(index)] : undefined;
+        if (!entry) return <span {...props}>{children}</span>;
+        return (
+          <GlossaryTerm term={entry.term} definition={entry.definition}>
+            {children}
+          </GlossaryTerm>
+        );
+      },
+      blockquote({ node, children, ...props }) {
+        const kind = node?.properties?.dataCallout as CalloutKind | undefined;
+        if (!kind) return <blockquote {...props}>{children}</blockquote>;
+        const { icon: Icon, label } = CALLOUTS[kind];
+        const own = node?.properties?.dataCalloutTitle;
+        const heading = (
+          <>
+            <Icon className="h-4 w-4" aria-hidden="true" />
+            {/* The kind is only a colour and an icon once the box has a
+                title of its own: said in words for whoever sees neither. */}
+            {own ? <span className="sr-only">{t(label)}: </span> : null}
+            {own ? String(own) : t(label)}
+          </>
+        );
+        const fold = node?.properties?.dataCalloutFold;
+        if (fold) {
+          return (
+            <details className={`callout callout-${kind}`} open={fold === "open"}>
+              <summary className="callout-title">{heading}</summary>
+              {children}
+            </details>
+          );
+        }
+        return (
+          <div className={`callout callout-${kind}`} role="note">
+            <p className="callout-title">{heading}</p>
+            {children}
+          </div>
+        );
+      },
+    }),
+    [t, headingIds, glossary, projectSlug, categorySlug, versionDir, imageSizes],
+  );
+
   return (
     <div className="markdown-body" lang={lang}>
       <ReactMarkdown
-        // remark-math finds $inline$ and $$display$$; rehype-katex turns
-        // what it found into markup. KaTeX rather than MathJax: it renders
-        // synchronously, in one pass, with no layout reflow afterwards --
-        // which matters because these pages are also printed.
-        // remarkCallouts: GitHub's `> [!WARNING]` boxes, see lib/callouts.ts.
-        // remarkTabs: `<!-- tabs -->` groups, see lib/tabs.ts.
-        // remarkBlockGroups: folding text and columns, see lib/blockGroups.ts.
-        // remarkBlocks: steps, cards, badges and the like, see lib/blocks.ts.
-        remarkPlugins={[remarkGfm, remarkMath, remarkTabs, remarkBlockGroups, remarkCallouts, remarkBlocks]}
+        remarkPlugins={remarkPlugins}
         // Highlighting and KaTeX: see lazyRehype above.
         rehypePlugins={rehypePlugins}
         urlTransform={urlTransform}
-        components={{
-          // `node` is react-markdown's own hast node -- destructured out
-          // (and never used) purely so the spread below doesn't put it on
-          // the DOM element, which React would warn about.
-          img({ node, src, alt, ...props }) {
-            void node;
-            const raw = typeof src === "string" ? src : "";
-            const resolved = resolveImageSrc(raw, projectSlug, categorySlug, versionDir);
-
-            // A video or audio file written with image syntax -- `![A short
-            // tour](../assets/tour.mp4)`. Markdown has no element of its own
-            // for media, and the alternative would be raw HTML in pages,
-            // which means turning on rehype-raw and accepting arbitrary
-            // markup from the content repo. This asks for no new syntax an
-            // author has to learn, and renders as a plain link anywhere else
-            // the file is read.
-            const kind = mediaKind(raw);
-            if (kind && resolved) {
-              const Tag = kind;
-              return (
-                <Tag
-                  src={resolved}
-                  controls
-                  preload="metadata"
-                  className="my-4 w-full rounded-lg"
-                  // The alt text is the only description there is, so it
-                  // becomes the accessible name rather than being dropped.
-                  aria-label={alt || undefined}
-                >
-                  {/* Shown by browsers that cannot play the format at all. */}
-                  <a href={resolved}>{alt || resolved}</a>
-                </Tag>
-              );
-            }
-
-            const image = (
-              <ZoomImage
-                {...props}
-                // undefined, never "": a src of "" makes the browser
-                // re-request the current page as an image. Empty is what
-                // urlTransform returns for a protocol it refuses.
-                src={resolved || undefined}
-                alt={alt ?? ""}
-                loading="lazy"
-                decoding="async"
-              />
-            );
-            // `![Alt](x.png "Caption")`: the title becomes a visible caption
-            // under the image. Spans, not <figure>: the image sits inside a
-            // paragraph, where a figure is not allowed.
-            if (typeof props.title === "string" && props.title.trim()) {
-              return (
-                <span className="image-figure">
-                  {image}
-                  <span className="image-caption">{props.title}</span>
-                </span>
-              );
-            }
-            return image;
-          },
-          // Wide tables scroll sideways in place on a phone instead of
-          // widening the page (index.css .table-wrap).
-          table({ node, children, ...props }) {
-            void node;
-            return (
-              <div className="table-wrap">
-                <table {...props}>{children}</table>
-              </div>
-            );
-          },
-          a({ node, children, ...props }) {
-            void node;
-            return (
-              <InsideLink.Provider value={true}>
-                <PreviewLink {...props}>{children}</PreviewLink>
-              </InsideLink.Provider>
-            );
-          },
-          h2({ node, children, ...props }) {
-            return (
-              <Heading tag="h2" id={headingIds.get(node?.position?.start.line ?? -1)} label={t("page.headingAnchor")} {...props}>
-                {children}
-              </Heading>
-            );
-          },
-          h3({ node, children, ...props }) {
-            return (
-              <Heading tag="h3" id={headingIds.get(node?.position?.start.line ?? -1)} label={t("page.headingAnchor")} {...props}>
-                {children}
-              </Heading>
-            );
-          },
-          h4({ node, children, ...props }) {
-            return (
-              <Heading tag="h4" id={headingIds.get(node?.position?.start.line ?? -1)} label={t("page.headingAnchor")} {...props}>
-                {children}
-              </Heading>
-            );
-          },
-          details({ node, children, ...props }) {
-            void node;
-            return <Fold {...props}>{children}</Fold>;
-          },
-          input({ node, ...props }) {
-            void node;
-            return <TaskCheckbox {...props} />;
-          },
-          li({ node, children, ...props }) {
-            const className = node?.properties?.className;
-            const item = <li {...props}>{children}</li>;
-            if (!node || !Array.isArray(className) || !className.includes("task-list-item")) return item;
-            return <ChecklistItem.Provider value={taskText(node)}>{item}</ChecklistItem.Provider>;
-          },
-          pre({ node, children, ...props }) {
-            // A ```mermaid block is a picture, not code -- everything else
-            // stays the fenced block it always was.
-            const diagram = fencedSource(node, "mermaid");
-            if (diagram !== null) return <MermaidDiagram code={diagram} />;
-            // A ```openapi block is an API reference, see OpenApiReference.
-            const spec = fencedSource(node, "openapi");
-            if (spec !== null) return <OpenApiReference source={spec} />;
-            const { title, language, lineNumbers, marked, added, removed, lines, words } = codeInfo(node);
-            const source = language === "csv" || language === "chart" ? (fencedSource(node, language) ?? "") : "";
-            if (language === "csv" && words.includes("table")) return <CsvTable source={source} title={title} />;
-            if (language === "chart") {
-              return <DataChart source={source} kind={words.includes("line") ? "line" : "bar"} title={title} />;
-            }
-            return (
-              <CodeBlock
-                title={title}
-                language={language}
-                lineNumbers={lineNumbers}
-                marked={marked}
-                added={added}
-                removed={removed}
-                lines={lines}
-                {...props}
-              >
-                {children}
-              </CodeBlock>
-            );
-          },
-          div({ node, children, ...props }) {
-            if (node?.properties?.dataTabs !== undefined) {
-              const labels = (node.children ?? [])
-                .filter((child): child is Element => child.type === "element")
-                .map((panel) => String(panel.properties?.dataTabLabel ?? ""));
-              return <Tabs labels={labels}>{children}</Tabs>;
-            }
-            // A panel: Tabs wraps it in the element that does the showing
-            // and hiding, so it adds no box of its own.
-            if (node?.properties?.dataTabLabel !== undefined) return <>{children}</>;
-            if (node?.properties?.dataCompare !== undefined) return <Compare>{children}</Compare>;
-            if (node?.properties?.dataChecklist !== undefined) return <Checklist>{children}</Checklist>;
-            if (node?.properties?.dataVideo !== undefined) {
-              return (
-                <Video url={String(node.properties.dataVideo)} title={String(node.properties.dataVideoTitle ?? "")}>
-                  {children}
-                </Video>
-              );
-            }
-            return <div {...props}>{children}</div>;
-          },
-          span({ node, children, ...props }) {
-            const index = node?.properties?.dataGlossary;
-            const entry = index !== undefined && glossary ? glossary[Number(index)] : undefined;
-            if (!entry) return <span {...props}>{children}</span>;
-            return (
-              <GlossaryTerm term={entry.term} definition={entry.definition}>
-                {children}
-              </GlossaryTerm>
-            );
-          },
-          blockquote({ node, children, ...props }) {
-            const kind = node?.properties?.dataCallout as CalloutKind | undefined;
-            if (!kind) return <blockquote {...props}>{children}</blockquote>;
-            const { icon: Icon, label } = CALLOUTS[kind];
-            const own = node?.properties?.dataCalloutTitle;
-            const heading = (
-              <>
-                <Icon className="h-4 w-4" aria-hidden="true" />
-                {/* The kind is only a colour and an icon once the box has a
-                    title of its own: said in words for whoever sees neither. */}
-                {own ? <span className="sr-only">{t(label)}: </span> : null}
-                {own ? String(own) : t(label)}
-              </>
-            );
-            const fold = node?.properties?.dataCalloutFold;
-            if (fold) {
-              return (
-                <details className={`callout callout-${kind}`} open={fold === "open"}>
-                  <summary className="callout-title">{heading}</summary>
-                  {children}
-                </details>
-              );
-            }
-            return (
-              <div className={`callout callout-${kind}`} role="note">
-                <p className="callout-title">{heading}</p>
-                {children}
-              </div>
-            );
-          },
-        }}
+        components={components}
       >
         {body}
       </ReactMarkdown>
@@ -465,6 +488,13 @@ function lineSet(ranges = ""): Set<number> {
   return lines;
 }
 
+/** The text of a table's body, row by row and cell by cell. */
+function cellTexts(table?: Element): string[][] {
+  const inside = (parent: Element | undefined, ...tags: string[]) =>
+    (parent?.children ?? []).filter((c): c is Element => c.type === "element" && tags.includes(c.tagName));
+  return inside(inside(table, "tbody")[0], "tr").map((row) => inside(row, "td", "th").map((cell) => textOf(cell).trim()));
+}
+
 /** A task's own words, without the tasks nested under it. */
 function taskText(item: Element): string {
   return item.children
@@ -522,6 +552,17 @@ function CodeBlock({
     ...[...(removed ?? [])].map((line) => ({ line, kind: " is-removed" })),
   ].filter(({ line }) => line <= lines);
   const terminal = TERMINAL_LANGUAGES.has(language ?? "");
+  const { t } = useI18n();
+  const { wrap } = useReaderPrefs();
+  const [tooWide, setTooWide] = useState(false);
+  useEffect(() => {
+    const pre = preRef.current;
+    if (!pre || typeof ResizeObserver === "undefined") return;
+    // Only while lines run on: once they wrap, nothing is too wide any more.
+    const observer = new ResizeObserver(() => setTooWide(pre.scrollWidth > pre.clientWidth + 1));
+    observer.observe(pre);
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <div className={`code-block${title ? " has-title" : ""}${terminal ? " is-terminal" : ""}`}>
@@ -552,13 +593,27 @@ function CodeBlock({
             ))}
           </span>
         )}
-        <pre ref={preRef} {...props}>
+        {/* What scrolls has to be reachable by keyboard to be scrolled. */}
+        <pre ref={preRef} {...props} tabIndex={tooWide && !wrap ? 0 : undefined}>
           {children}
         </pre>
       </div>
       {/* textContent of the rendered <pre>, not the Markdown source: by this
           point rehype-highlight has split the code into nested <span>s, and
           the DOM is where the block's plain text still exists in one piece. */}
+      {(tooWide || wrap) && (
+        <button
+          type="button"
+          className="code-copy code-wrap"
+          data-state="idle"
+          aria-pressed={wrap}
+          aria-label={t("reader.wrap")}
+          title={t("reader.wrap")}
+          onClick={() => setReaderPrefs({ wrap: !wrap })}
+        >
+          <WrapText className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      )}
       <CopyButton
         getText={() => {
           const text = preRef.current?.textContent ?? "";

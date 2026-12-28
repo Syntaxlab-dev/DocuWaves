@@ -353,12 +353,23 @@ body {
      so external targets are spelled out after it. Internal links are left
      alone: "/p/docuwaves/pages/installing" printed after every cross-reference
      is noise, and the page it names is usually in the same stack of paper. */
-  .markdown-body a[href^="http"]::after {
+  .markdown-body a[href^="http"]:not([data-print-ref])::after {
     content: " (" attr(href) ")";
     font-size: 0.85em;
     word-break: break-all;
     font-weight: normal;
   }
+  /* A single page numbers its links instead and lists the addresses at the
+     end, internal ones included (components/PrintLinks.tsx). */
+  .markdown-body a[data-print-ref]::after {
+    content: " [" attr(data-print-ref) "]";
+    font-size: 0.8em;
+    font-weight: normal;
+  }
+  .print-links { display: block !important; margin-top: 1.5rem; padding-top: 0.5rem; border-top: 1px solid #a1a1aa; font-size: 9pt; }
+  .print-links h2 { font-weight: 600; margin-bottom: 0.25rem; }
+  .print-links ol { padding-left: 2rem; list-style: decimal; }
+  .print-links li { word-break: break-all; }
 
   /* Breaks. A heading stranded at the foot of a page, or a table split down
      the middle, is the difference between a printout someone keeps and one
@@ -412,7 +423,7 @@ body {
 }
 
 /* Only ever on paper. */
-.print-source {
+.print-source, .print-links {
   display: none;
 }
 
@@ -1014,7 +1025,9 @@ html[data-reader-font="serif"] .markdown-body :is(code, pre) { font-family: var(
 /* The block's background moves to .code-body, so a marked line can sit
    between it and the text instead of over the text. */
 .markdown-body .code-body > pre { position: relative; z-index: 1; margin: 0; background: transparent; }
-.markdown-body .code-body > pre > code { display: block; padding: 0; font-size: 0.85em; line-height: 1.6; background: transparent; }
+/* overflow: the highlighter's stylesheet makes the <code> scroll; it is the
+   <pre> that is given the keyboard focus to scroll with. */
+.markdown-body .code-body > pre > code { display: block; overflow: visible; padding: 0; font-size: 0.85em; line-height: 1.6; background: transparent; }
 .markdown-body .code-mark {
   position: absolute; left: 0; right: 0;
   /* The code's own size and line-height, so 1lh is exactly one line. */
@@ -1113,3 +1126,92 @@ html:not(.dark) .hljs-deletion { color: #82071e; background-color: #ffebe9; }
 /* github-dark's comment grey falls just under 4.5:1 on a highlighted
    line; a shade lighter keeps it readable there too. */
 .dark .hljs-comment, .dark .hljs-code, .dark .hljs-formula { color: #a2abb6; }
+
+/* ---- Reading comfort (v3.0, package 4) ----------------------------------- */
+
+/* The spacing WCAG 1.4.12 names, for readers whom tight text tires. */
+html[data-reader-airy] .markdown-body { line-height: 1.95; letter-spacing: 0.03em; word-spacing: 0.14em; }
+html[data-reader-airy] .markdown-body p { margin: 1.4rem 0; }
+html[data-reader-airy] .markdown-body li { margin: 0.65rem 0; }
+html[data-reader-airy] .markdown-body :is(code, pre, .katex) { letter-spacing: normal; word-spacing: normal; }
+
+/* High contrast: near-black on white and back, borders that show, links
+   underlined. The accent is pulled towards the ink rather than replaced, so
+   the site keeps its colour. */
+@media screen {
+  html[data-reader-contrast] {
+    --bg: #ffffff; --surface: #ffffff; --surface-2: #f0f0f0;
+    --ink: #000000; --muted: #2b2f36; --border: #59616e;
+    --accent: color-mix(in oklab, var(--brand-accent, #0b63ce) 65%, #000000);
+    --accent-ink: #ffffff;
+  }
+  html.dark[data-reader-contrast] {
+    --bg: #000000; --surface: #000000; --surface-2: #1c1c1c;
+    --ink: #ffffff; --muted: #dcdfe4; --border: #a0a7b3;
+    --accent: color-mix(in oklab, var(--brand-accent-dark, #5cc8f8) 60%, #ffffff);
+    --accent-ink: #000000;
+  }
+}
+html[data-reader-contrast] .markdown-body a { text-decoration: underline; text-underline-offset: 3px; }
+html[data-reader-contrast] :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+/* Wrapped code: numbers and marks count lines of the source and would point
+   at the wrong ones, so they make room (as in print). */
+html[data-reader-wrap] .markdown-body .code-block pre { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 5rem; }
+html[data-reader-wrap] .markdown-body :is(.code-mark, .code-gutter) { display: none; }
+html[data-reader-wrap] .markdown-body .code-body.has-numbers > pre { padding-left: 1rem; }
+/* Above the text, which lies above the marks. */
+.markdown-body .code-block .code-copy { z-index: 3; }
+.markdown-body .code-wrap { right: 2.75rem; }
+.markdown-body .code-wrap[aria-pressed="true"] { color: var(--accent); }
+/* "Copied" needs the place this button stands in. */
+.markdown-body .code-block:has(.code-copy:not(.code-wrap):not([data-state="idle"])) .code-wrap { visibility: hidden; }
+
+html[data-focus] :is(.site-header, .docs-rail, footer, aside, .page-feedback, .doc-chat-launcher) { display: none; }
+html[data-focus] .docs-shell { display: block; }
+
+/* The paragraph being read aloud, and the passage a link points to. */
+.markdown-body .is-spoken {
+  background: var(--accent-soft); border-radius: 0.25rem;
+  box-shadow: 0 0 0 0.35rem var(--accent-soft);
+}
+::highlight(passage) { background-color: var(--warning-soft); color: var(--ink); text-decoration: underline 2px var(--warning); }
+
+.markdown-body .table-sort {
+  display: flex; width: 100%; align-items: center; gap: 0.4rem; justify-content: inherit;
+  font: inherit; color: inherit; text-align: inherit; cursor: pointer;
+}
+.markdown-body th[style*="right"] .table-sort { justify-content: flex-end; }
+.markdown-body th[style*="center"] .table-sort { justify-content: center; }
+.markdown-body .table-sort-icon { width: 0.85rem; height: 0.85rem; flex: none; opacity: 0.35; }
+.markdown-body .table-sort:hover .table-sort-icon, .markdown-body .table-sort-icon[data-active] { opacity: 1; color: var(--accent); }
+.markdown-body .table-filter {
+  display: flex; align-items: center; gap: 0.5rem; margin: 1.25rem 0 -0.75rem; font-size: 0.875rem; color: var(--muted);
+}
+.markdown-body .table-filter input {
+  flex: 1; min-width: 0; max-width: 18rem; height: 2.25rem; padding: 0 0.6rem; border: 1px solid var(--border);
+  border-radius: 0.6rem; background: var(--surface); color: var(--ink); outline-color: var(--accent);
+}
+
+.markdown-body .own-values {
+  margin: 1.25rem 0; padding: 0.9rem 1.1rem 1rem; border: 1px solid var(--border);
+  border-radius: var(--radius-lg); background: var(--surface);
+}
+.markdown-body .own-values-title { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-weight: 600; color: var(--accent); }
+.markdown-body .own-values-fields { display: grid; gap: 0.75rem 1rem; margin: 0.7rem 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+.markdown-body .own-values label { display: block; margin-bottom: 0.25rem; font-size: 0.875rem; font-weight: 500; }
+.markdown-body .own-values input {
+  width: 100%; height: 2.4rem; padding: 0 0.7rem; border: 1px solid var(--border); border-radius: 0.6rem;
+  background: var(--bg); color: var(--ink); font-family: var(--font-mono); font-size: 0.875rem; outline-color: var(--accent);
+}
+.markdown-body .own-values input::placeholder { color: var(--muted); opacity: 1; }
+.markdown-body .own-values-note { margin: 0; font-size: 0.8125rem; color: var(--muted); }
+
+.version-change { position: relative; margin: 0.9rem 0; padding: 0.4rem 1rem; border-left: 4px solid var(--border); border-radius: 0.25rem; }
+.version-change.is-added { border-color: var(--success); background: var(--success-soft); }
+.version-change.is-removed { border-color: var(--danger); background: var(--danger-soft); }
+.version-change.is-changed { border-color: var(--accent); background: var(--surface-2); }
+.version-change-kind { font-size: 0.75rem; font-weight: 600; color: var(--muted); }
+.version-change ins { background: var(--success-soft); color: var(--success); text-decoration: underline; }
+.version-change del { background: var(--danger-soft); color: var(--danger); text-decoration: line-through; }
+@media print { .own-values-note { display: none; } .markdown-body .is-spoken { background: none; box-shadow: none; } }

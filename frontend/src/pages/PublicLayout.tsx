@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { Languages, LayoutDashboard, LogIn, LogOut, Moon, Search, Sun } from "lucide-react";
 import { UiLanguageToggle } from "@/components/UiLanguageToggle";
@@ -13,7 +13,7 @@ import { ShortcutsDialog, useReaderShortcuts } from "@/components/Shortcuts";
 import { AnnouncementBar, ProjectSwitcher, SiteFooter } from "@/components/SiteChrome";
 import { logoForTheme, markForSite, siteText, useCustomCss, useSite } from "@/lib/site";
 import { applyTheme, getPreferredTheme } from "@/lib/theme";
-import { api } from "@/lib/api";
+import { api, offlineCopy } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useOnline } from "@/lib/offline";
 
@@ -249,11 +249,14 @@ function AccountControl() {
  *  kept (public/sw.js) still open; anything else will not. */
 function OfflineNotice() {
   const online = useOnline();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const date = new Date(useSyncExternalStore(offlineCopy.subscribe, offlineCopy.date));
   if (online) return null;
   return (
     <p role="status" className="border-b border-[var(--border)] bg-[var(--surface-2)] px-4 py-2 text-center text-sm text-[var(--muted)]">
       {t("offline.banner")}
+      {!Number.isNaN(date.getTime()) &&
+        ` ${t("offline.copy").replace("{date}", date.toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" }))}`}
     </p>
   );
 }

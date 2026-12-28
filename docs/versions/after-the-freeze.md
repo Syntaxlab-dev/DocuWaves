@@ -21,6 +21,8 @@ Reading a frozen version shows an unobtrusive line above the page:
 
 with a link across. It is not dismissible, because which version you are reading is a permanent property of the page, not a notification.
 
+**What changed between two versions** of a page is one click away: **…** at the top of the page, then **Compare with another version**. New, removed and reworded paragraphs are marked, always told from the older version to the newer one. The address (`?compare=v2.0`) can be shared.
+
 **Search covers only the version being read.** From inside `v2.0` you search `v2.0`; from the home page or the search page you search each project's default version, so one page never comes back once per release.
 
 ## Frozen versions are read-only

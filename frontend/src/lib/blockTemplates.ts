@@ -47,6 +47,11 @@ export const BLOCK_TEMPLATES: BlockTemplate[] = [
     markdown: "<!-- checklist -->\n\n- [ ] First thing\n- [ ] Second thing\n",
   },
   {
+    key: "values",
+    words: "values variables placeholder own domain",
+    markdown: "<!-- values -->\n\n- **Your domain**: `docs.example.com`\n- **Port**: `8000`\n",
+  },
+  {
     key: "gallery",
     words: "gallery images screenshots",
     markdown: "<!-- gallery -->\n\n![One](../assets/one.png) ![Two](../assets/two.png)\n",

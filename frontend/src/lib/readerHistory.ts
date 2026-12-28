@@ -19,7 +19,7 @@ const HISTORY_KEY = "docuwaves-history";
 const BOOKMARKS_KEY = "docuwaves-bookmarks";
 /** Enough to find yesterday's page again; more is an archive nobody asked for. */
 export const HISTORY_SIZE = 8;
-const BOOKMARKS_SIZE = 50;
+const BOOKMARKS_SIZE = 200;
 
 function load(key: string): ReadEntry[] {
   try {
@@ -65,6 +65,42 @@ export function toggleBookmark(entry: Omit<ReadEntry, "at">): boolean {
     : withEntry(state.bookmarks, { ...entry, at: Date.now() }, BOOKMARKS_SIZE);
   publish();
   return !had;
+}
+
+/** Bookmarks as a file, to take them to another browser. */
+export function bookmarksFile(bookmarks: ReadEntry[]): string {
+  return JSON.stringify({ docuwaves: "bookmarks", version: 1, bookmarks }, null, 2);
+}
+
+/** Adds what a file brings to what is there. How many were new, or null for
+ *  a file that is not one of ours. */
+export function importBookmarks(file: string): number | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(file);
+  } catch {
+    return null;
+  }
+  const list = (raw as { docuwaves?: unknown; bookmarks?: unknown } | null)?.bookmarks;
+  if ((raw as { docuwaves?: unknown } | null)?.docuwaves !== "bookmarks" || !Array.isArray(list)) return null;
+  const known = new Set(state.bookmarks.map((e) => e.path));
+  const added = list.flatMap((e: Partial<ReadEntry> | null): ReadEntry[] => {
+    // An address inside this site only: "//elsewhere" is not one.
+    if (typeof e?.path !== "string" || !/^\/(?![/\\])/.test(e.path) || typeof e.title !== "string" || known.has(e.path)) return [];
+    known.add(e.path);
+    return [
+      {
+        path: e.path,
+        title: e.title.slice(0, 300),
+        context: typeof e.context === "string" ? e.context.slice(0, 300) : "",
+        at: typeof e.at === "number" ? e.at : Date.now(),
+      },
+    ];
+  });
+  const room = added.slice(0, BOOKMARKS_SIZE - state.bookmarks.length);
+  state.bookmarks = [...state.bookmarks, ...room];
+  publish();
+  return room.length;
 }
 
 export function clearHistory(): void {

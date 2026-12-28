@@ -14,7 +14,7 @@ from markdown_it import MarkdownIt
 from markdown_it.rules_core import StateCore
 from markdown_it.token import Token
 
-_LISTS = {"steps", "cards", "timeline", "stats", "files", "definitions", "checklist", "gallery"}
+_LISTS = {"steps", "cards", "timeline", "stats", "files", "definitions", "checklist", "values", "gallery"}
 _PARAGRAPHS = {"gallery", "compare", "button", "video"}
 _MARKER = re.compile(r"^<!--\s*(/?)([a-z]+)\s*-->$", re.IGNORECASE)
 _TITLE = re.compile(r"""(?:^|\s)title=(?:"([^"]*)"|'([^']*)'|(\S+))""")

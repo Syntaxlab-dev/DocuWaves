@@ -33,6 +33,7 @@ from app.services import (
     doc_chat,
     content_versions,
     glossary,
+    image_sizes,
     page_feedback_store,
     pages_store,
     preview_links_store,
@@ -401,12 +402,16 @@ def public_get_page(
             return RedirectResponse(str(url), status_code=301)
         raise HTTPException(status_code=404, detail="Page not found.")
     category = categories_store.get_category(page["category_id"], language)
+    page = snippets.resolve_page(page, project_slug)
     return {
         "project": project,
         "category": category,
         # Snippets and variables filled in (services/snippets.py) -- the
         # reader gets the page, not its template.
-        "page": snippets.resolve_page(page, project_slug),
+        "page": page,
+        "image_sizes": image_sizes.for_page(
+            page["markdown_content"], project["slug"], page["version"], category["slug"] if category else ""
+        ),
         # The date this page's file last changed in the content repo -- ""
         # when there is no repo, no commit for it, or nothing knowable, in
         # which case the page simply carries no such line.
