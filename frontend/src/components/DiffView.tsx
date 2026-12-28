@@ -19,8 +19,11 @@ function diffLineClass(line: string): string {
 const isAdded = (line: string | undefined) => line?.startsWith("+") && !line.startsWith("+++");
 const isRemoved = (line: string | undefined) => line?.startsWith("-") && !line.startsWith("---");
 
-/** Below this much in common, marking words would leave nothing unmarked. */
+/** A paragraph with less than this in common was rewritten, and marking
+ *  nearly every word of it helps nobody. In a short line (a title, a
+ *  property) even one word that stayed is worth seeing. */
 const ALIKE = 0.35;
+const SHORT = 80;
 
 /** Lines that replace one another, with the words that differ marked: a
  *  paragraph is one line of Markdown, and without this a changed comma looks
@@ -37,7 +40,8 @@ function changedWords(lines: string[]): Map<number, ReactNode> {
       const [before, after] = [lines[from + k].slice(1), lines[middle + k].slice(1)];
       const parts = wordDiff(before, after);
       const same = parts.reduce((n, p) => (p.kind === "same" ? n + p.value.trim().length : n), 0);
-      if (same < ALIKE * Math.max(before.length, after.length)) continue;
+      const length = Math.max(before.length, after.length);
+      if (same === 0 || (length > SHORT && same < ALIKE * length)) continue;
       const side = (sign: string, kind: "added" | "removed") => (
         <>
           {sign}

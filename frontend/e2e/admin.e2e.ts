@@ -15,7 +15,7 @@ function watchErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() === "error") errors.push(`${message.text()} ${message.location().url}`);
   });
   return errors;
 }
@@ -1154,4 +1154,129 @@ test("a large photo is scaled down before it is uploaded", async ({ page }) => {
     return [image.naturalWidth, image.naturalHeight];
   });
   expect(size).toEqual([2560, 1920]);
+});
+
+test("a page is copied, made a template, moved to another project and brought back from the trash", async ({ page }) => {
+  const errors = watchErrors(page);
+  await signIn(page);
+  const ids = await page.evaluate(async () => {
+    const call = async (path: string, body?: object) => {
+      const r = await fetch(`/api/admin${path}`, {
+        method: body ? "POST" : "GET",
+        headers: { "Content-Type": "application/json" },
+        body: body && JSON.stringify(body),
+      });
+      if (!r.ok) throw new Error(`${path}: ${r.status}`);
+      return r.json();
+    };
+    const add = async (name: string) => {
+      const project = await call("/projects", { name });
+      return (await call(`/projects/${project.id}/categories`, { name: "Start" })).id;
+    };
+    const [from, to] = [await add("Moving out"), await add("Moving in")];
+    const first = await call("/pages", { title: "Traveller", category_id: from, markdown_content: "Some text here." });
+    await fetch(`/api/admin/pages/${first.id}/publish?published=true`, { method: "POST" });
+    return { from, to };
+  });
+  expect(ids.from).toBeTruthy();
+
+  await page.goto("/admin/content/moving-out/start");
+  const row = page.locator('[data-page-row="traveller"]');
+  const menu = async (action: string) => {
+    await row.hover();
+    await row.getByRole("button", { name: "More actions" }).click();
+    await row.getByRole("button", { name: action }).click();
+  };
+  await menu("Save as template");
+  await page.getByLabel("Name of the template").fill("Trip report");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText('Saved the template "Trip report"')).toBeVisible();
+
+  await menu("Duplicate");
+  const title = page.getByRole("textbox", { name: "Title" });
+  await expect(title).toHaveValue("Traveller (copy)");
+
+  // A note for the others, and what was changed.
+  await page.getByRole("button", { name: "Internal notes" }).click();
+  const note = page.getByRole("textbox", { name: "New note" });
+  await note.fill("Ask @ad");
+  await page.getByRole("button", { name: "@admin" }).click();
+  await expect(note).toHaveValue("Ask @admin ");
+  await page.getByRole("button", { name: "Save note" }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Ask @admin" })).toBeVisible();
+  await title.fill("Second Traveller");
+  await page.getByLabel("What did you change?").fill("Its own name");
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
+  await expect(page.getByText("Saved this minute")).toBeVisible();
+  await expect(page.getByText("Ask @admin")).toBeVisible();
+  await page.getByRole("button", { name: "History", exact: true }).click();
+  await page.getByRole("button", { name: /Second Traveller: Its own name/ }).click();
+  await expect(page.locator(".diff-line mark").first()).toBeVisible();
+  await expect(page.getByLabel("Compare with")).toBeVisible();
+
+  await page.goto("/admin/content/moving-out/start");
+  await menu("To another project");
+  await page.getByRole("combobox", { name: "Project" }).selectOption({ label: "Moving in" });
+  await expect(page.getByRole("combobox", { name: "Category" })).toHaveValue(String(ids.to));
+  await page.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(page.getByText('"Traveller" has moved.')).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await page.goto("/p/moving-out/pages/traveller");
+  await expect(page).toHaveURL(/\/p\/moving-in\/pages\/traveller$/);
+  await expect(page.getByText("Some text here.")).toBeVisible();
+
+  await page.goto("/admin/content/moving-in/start");
+  await row.hover();
+  // Sent only once "Undo" is no longer offered.
+  const deleted = page.waitForResponse((r) => r.request().method() === "DELETE", { timeout: 15_000 });
+  await row.getByRole("button", { name: "Delete" }).click();
+  await deleted;
+  await openSettings(page, "Trash");
+  await expect(page.getByRole("listitem").filter({ hasText: "deleted this minute by admin" })).toBeVisible();
+  const problems = await accessibilityProblems(page);
+  await page.getByRole("button", { name: 'Bring back "Traveller"' }).click();
+  await expect(title).toHaveValue("Traveller");
+  expect(problems).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("formatted text is pasted as Markdown, and properties go to several pages", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/admin/content/moving-out/start");
+  await page.getByRole("button", { name: "New page" }).last().click();
+  await page.getByRole("button", { name: "Trip report", exact: true }).click();
+  await page.getByRole("button", { name: "Markdown", exact: true }).click();
+  const text = page.locator("textarea").first();
+  await expect(text).toHaveValue(/Some text here/);
+  await text.fill("");
+  await text.evaluate((field) => {
+    const data = new DataTransfer();
+    data.setData("text/html", "<h2>Plan</h2><ul><li>one</li><li><b>two</b></li></ul>");
+    data.setData("text/plain", "Plan\none\ntwo");
+    field.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(text).toHaveValue("## Plan\n\n- one\n- **two**");
+  await page.getByRole("button", { name: "Text only" }).click();
+  await expect(text).toHaveValue("Plan\none\ntwo");
+  await page.getByRole("textbox", { name: "Title" }).fill("Pasted");
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
+  await expect(page.getByText("Saved this minute")).toBeVisible();
+
+  await page.goto("/admin/content/moving-out/start");
+  await page.getByLabel("Select all").check();
+  await page.getByRole("button", { name: "Properties", exact: true }).click();
+  await page.getByLabel("Add tags").fill("Trips");
+  await page.getByLabel("Status").selectOption("beta");
+  // The dialog closes at once; the pages are written when the answer comes.
+  const written = page.waitForResponse((r) => r.url().includes("/pages/bulk") && r.request().method() === "POST");
+  await page.getByRole("button", { name: "Apply" }).click();
+  expect((await written).ok()).toBe(true);
+  const metas = await page.evaluate(async () => {
+    const projects = (await (await fetch("/api/admin/projects")).json()).projects as { id: number; slug: string }[];
+    const id = projects.find((p) => p.slug === "moving-out")!.id;
+    const { categories } = await (await fetch(`/api/admin/projects/${id}/categories`)).json();
+    const { pages } = await (await fetch(`/api/admin/categories/${categories[0].id}/pages`)).json();
+    return pages.map((p: { meta: object }) => p.meta);
+  });
+  expect(metas).toEqual([{ tags: ["Trips"], status: "beta" }, { tags: ["Trips"], status: "beta" }]);
 });

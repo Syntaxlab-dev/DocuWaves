@@ -810,7 +810,9 @@ def admin_page_presence_read(page_id: int, request: Request, tab: str = ""):
 
 @router.delete("/pages/{page_id}/presence", summary="This tab closed the editor")
 def admin_page_presence_leave(page_id: int, tab: str = ""):
-    if editing_presence.valid_tab(tab):
+    # A save that renamed the page gave it another id: whoever leaves under
+    # the old one has nothing left to leave, which is no error.
+    if editing_presence.valid_tab(tab) and pages_store.get_page(page_id) is not None:
         editing_presence.leave(_presence_key(page_id), tab)
     return {"ok": True}
 
