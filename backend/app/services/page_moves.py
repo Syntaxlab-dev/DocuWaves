@@ -16,6 +16,7 @@ from app.services import (
     git_content_repo,
     link_check,
     page_links,
+    page_notes,
     pages_store,
     preview_links_store,
     projects_store,
@@ -102,7 +103,7 @@ def _take_assets(markdown: str, source: tuple[str, str], target: tuple[str, str]
     return link_check.rewrite(markdown, change), paths
 
 
-def _addresses(project_slug: str, version: str, slug: str) -> list[str]:
+def addresses(project_slug: str, version: str, slug: str) -> list[str]:
     """Every address a reader may have for the page: with and without the
     language, and with and without the version it is in by default."""
     places = [f"/p/{project_slug}/pages/{slug}"] if version == content_versions.default_version(project_slug) else []
@@ -179,15 +180,18 @@ def move_to_project(page_id: int, category_id: int, author: str) -> dict:
                     )
         if any(variant["published"] for variant in variants):
             redirects = dict(site_redirects.read())
-            for address in _addresses(source["slug"], page["version"], page["slug"]):
+            for address in addresses(source["slug"], page["version"], page["slug"]):
                 language = address.split("/p/")[0]
                 redirects[address] = language + new_address
-            for address in _addresses(target["slug"], category["version"], slug):
+            for address in addresses(target["slug"], category["version"], slug):
                 redirects.pop(address, None)  # moved back: it answers here itself again
             paths.append(site_redirects.write(list(redirects.items())))
         # Both name the page by project and slug, and neither is worth
         # guessing about: a preview link was sent for another place.
         preview_links_store.revoke_for_page(source["slug"], page["slug"], page["version"])
+        page_notes.move(
+            (source["slug"], page["slug"], page["version"]), (target["slug"], slug, category["version"])
+        )
         scheduled_publish.forget_page(source["slug"], page["slug"], page["version"])
         git_content_repo.commit_and_push(paths, f"Move page: {page['title']}", author)
         content_sync.full_sync()

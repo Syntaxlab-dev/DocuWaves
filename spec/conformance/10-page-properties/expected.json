@@ -31,6 +31,15 @@
           {
             "version": "",
             "category": "start",
+            "slug": "soon",
+            "language": "",
+            "title": "Soon",
+            "order": 0,
+            "published": true
+          },
+          {
+            "version": "",
+            "category": "start",
             "slug": "wrong",
             "language": "",
             "title": "Wrong",
@@ -54,6 +63,10 @@
     {
       "code": "field-invalid",
       "path": "_writing.yml"
+    },
+    {
+      "code": "field-invalid",
+      "path": "guide/start/soon.md"
     },
     {
       "code": "field-invalid",

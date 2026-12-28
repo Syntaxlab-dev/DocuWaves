@@ -28,9 +28,12 @@ import {
   Minimize2,
   PanelRightClose,
   PanelRightOpen,
+  X,
 } from "lucide-react";
 import { PageMetaPanel } from "@/components/PageMetaPanel";
+import { askConfirm } from "@/components/ConfirmDialog";
 import { SchedulePanel } from "@/components/SchedulePanel";
+import { PageNotes } from "@/components/PageNotes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -69,6 +72,7 @@ import { type EditorTarget } from "./PagesPanel";
 import { ReviewNote, PreviewLinksPanel, HistoryPanel, ImagesPanel } from "./PageSidePanels";
 import { readingMinutes, wordCount } from "@/lib/textStats";
 import { relativeTime } from "@/lib/time";
+import { htmlToMarkdown, worthConverting } from "@/lib/htmlToMarkdown";
 
 // The visual editor (components/visual/), loaded only when somebody writes
 // with it: ProseMirror is no business of the public site's bundle.
@@ -353,6 +357,8 @@ export function PageEditor({
   const [editorMode, setEditorMode] = useState<EditorMode>(storedEditorMode);
   const [visualCheck, setVisualCheck] = useState<"pending" | "ok" | "lossy">("pending");
   const [textArrived, setTextArrived] = useState(0);
+  // What this change is about, for the page's history.
+  const [changeNote, setChangeNote] = useState("");
   const visualRef = useRef<VisualEditorHandle>(null);
   /** A local draft of unsaved text found for this page, waiting to be
    *  restored or discarded, and whether the page has changed on the server
@@ -622,6 +628,17 @@ export function PageEditor({
     };
   }, [blank, templateLanguage, readOnly, templates]);
 
+  async function deleteTemplate(template: PageTemplate) {
+    const title = t("admin.templateDelete").replace("{name}", template.name);
+    if (!(await askConfirm({ title, confirmLabel: t("admin.delete"), danger: true }))) return;
+    try {
+      await api.adminDeleteTemplate(template.id.replace(/^own:/, ""));
+      setTemplates((current) => current && { ...current, list: current.list.filter((other) => other.id !== template.id) });
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t("common.error"));
+    }
+  }
+
   function applyTemplate(template: PageTemplate) {
     setContent(template.markdown);
     setDirty(true);
@@ -805,7 +822,7 @@ export function PageEditor({
         setSlug(created.slug);
         setExisting((codes) => (codes.includes(created.language) ? codes : [...codes, created.language]));
       } else {
-        const input = { title, markdown_content: text, category_id: targetCategoryId, language };
+        const input = { title, markdown_content: text, category_id: targetCategoryId, language, note: changeNote.trim() };
         let saved;
         try {
           saved = await api.adminUpdatePage(loadedId, { ...input, base_revision: revision || undefined });
@@ -841,6 +858,7 @@ export function PageEditor({
         if (saved.links_updated) toast.info(t("quality.linksUpdated").replace("{n}", String(saved.links_updated)));
       }
       setDirty(false);
+      setChangeNote("");
       setSavedAt(Date.now());
       // The text is in the content repo now, so the local copy of it has
       // nothing left to protect. Cleared under the key this render is using
@@ -1083,13 +1101,44 @@ export function PageEditor({
     const data = event.clipboardData;
     if (!data) return;
     const images = Array.from(data.files).filter((file) => file.type.startsWith("image/"));
-    if (images.length === 0 || data.getData("text/plain").trim()) return;
+    if (images.length === 0 || data.getData("text/plain").trim()) {
+      pasteFormatted(event, data);
+      return;
+    }
     event.preventDefault();
     const now = new Date();
     const named = images.map(
       (file) => new File([file], pastedImageName(file, now), { type: file.type }),
     );
     uploadImages(named, caretRange());
+  }
+
+  /** From Word, Google Docs or a web page: headings, lists, tables and links
+   *  come along as Markdown. The plain text stays one click away, and
+   *  Ctrl+Shift+V never gets here at all. */
+  function pasteFormatted(event: ClipboardEvent<HTMLTextAreaElement>, data: DataTransfer) {
+    const html = data.getData("text/html");
+    if (!html || !worthConverting(html)) return;
+    const markdown = htmlToMarkdown(html);
+    const plain = data.getData("text/plain").replace(/\r\n?/g, "\n");
+    if (!markdown || markdown === plain.trim()) return;
+    event.preventDefault();
+    const { from, to } = caretRange();
+    replaceRange(from, to, markdown);
+    focusAt(from + markdown.length);
+    toast.success(t("editor.pasted"), {
+      action: {
+        label: t("editor.pastePlain"),
+        onClick: () => {
+          // Only while it is still there as it was pasted.
+          setContent((current) =>
+            current.slice(from, from + markdown.length) === markdown
+              ? current.slice(0, from) + plain + current.slice(from + markdown.length)
+              : current,
+          );
+        },
+      },
+    });
   }
 
   /** Whether a drag is carrying FILES. A text selection being dragged around
@@ -1310,6 +1359,20 @@ export function PageEditor({
             <SchedulePanel pageId={loadedId} readOnly={readOnly} />
           )}
           {loadedId !== null && <PageMetaPanel pageId={loadedId} readOnly={readOnly} />}
+          {loadedId !== null && <PageNotes pageId={loadedId} readOnly={readOnly} />}
+          {/* Only while there is something to save, so it is not one more
+              field to wonder about on every page. */}
+          {loadedId !== null && dirty && !readOnly && (
+            <label className="flex flex-col gap-1 text-xs text-[var(--muted)]">
+              {t("editor.changeNote")}
+              <Input
+                value={changeNote}
+                maxLength={200}
+                placeholder={t("editor.changeNoteHint")}
+                onChange={(e) => setChangeNote(e.target.value)}
+              />
+            </label>
+          )}
 
           {sourceEditUrl && (
             <a
@@ -1472,15 +1535,27 @@ export function PageEditor({
           <div className="text-xs font-medium">{t("admin.templatesTitle")}</div>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             {templates.list.map((template) => (
-              <button
-                key={template.id}
-                type="button"
-                title={template.description}
-                onClick={() => applyTemplate(template)}
-                className="rounded-full border border-[var(--border)] px-2.5 py-1 text-xs hover:border-[var(--accent)] hover:text-[var(--accent)]"
-              >
-                {template.name}
-              </button>
+              <span key={template.id} className="inline-flex items-center">
+                <button
+                  type="button"
+                  title={template.description}
+                  onClick={() => applyTemplate(template)}
+                  className="rounded-full border border-[var(--border)] px-2.5 py-1 text-xs hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                >
+                  {template.name}
+                </button>
+                {template.own && (
+                  <button
+                    type="button"
+                    aria-label={t("admin.templateDelete").replace("{name}", template.name)}
+                    title={t("admin.templateDelete").replace("{name}", template.name)}
+                    onClick={() => void deleteTemplate(template)}
+                    className="rounded p-1 text-[var(--muted)] hover:text-[var(--danger)]"
+                  >
+                    <X className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                )}
+              </span>
             ))}
           </div>
           <p className="mt-1.5 text-xs text-[var(--muted)]">{t("admin.templatesHint")}</p>

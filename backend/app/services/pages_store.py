@@ -62,6 +62,7 @@ from app.services import (
     content_versions,
     db,
     git_content_repo,
+    page_notes,
     page_redirects,
     preview_links_store,
     scheduled_publish,
@@ -527,9 +528,12 @@ def update_page(
     category_id: int,
     author: str,
     expected_revision: str = "",
+    note: str = "",
 ) -> dict | None:
+    """`note`: what this change is about, in the author's words. It becomes
+    the commit's message and so what the page's history shows."""
     with _update_lock:
-        return _update_page(page_id, title, slug, markdown_content, category_id, author, expected_revision)
+        return _update_page(page_id, title, slug, markdown_content, category_id, author, expected_revision, note)
 
 
 def _update_page(
@@ -540,6 +544,7 @@ def _update_page(
     category_id: int,
     author: str,
     expected_revision: str,
+    note: str,
 ) -> dict | None:
     current = get_page(page_id)
     if current is None:
@@ -580,6 +585,7 @@ def _update_page(
     preview_links_store.repoint_page(project["slug"], current["slug"], slug, version)
     # A scheduled publication too (services/scheduled_publish.py).
     scheduled_publish.repoint_page(project["slug"], current["slug"], slug, version)
+    page_notes.move((project["slug"], current["slug"], version), (project["slug"], slug, version))
     # And the old address keeps working for everybody else: a permanent
     # redirect to the new one, in the same commit (services/page_redirects.py).
     paths += page_redirects.record_rename(project["slug"], current["slug"], slug)
@@ -617,7 +623,7 @@ def _update_page(
                 project["slug"], new_category["slug"], slug, current["language"], version,
                 title, markdown_content, proposal_review,
             )
-        git_content_repo.commit_and_push(paths, f"Propose changes: {title}", author)
+        git_content_repo.commit_and_push(paths, f"{title}: {note}" if note else f"Propose changes: {title}", author)
         content_sync.full_sync()
         return get_page_by_slug(current["project_id"], slug, current["language"], version)
 
@@ -633,7 +639,7 @@ def _update_page(
         reviewed_at=current["reviewed_at"] if reviewed else "",
         review=review,
     )
-    git_content_repo.commit_and_push(paths, f"Update page: {title}", author)
+    git_content_repo.commit_and_push(paths, f"{title}: {note}" if note else f"Update page: {title}", author)
     content_sync.full_sync()
     updated = get_page_by_slug(current["project_id"], slug, current["language"], version)
     # Readers only ever saw the published text, so only a change to THAT is
@@ -855,6 +861,7 @@ def delete_page(page_id: int, author: str) -> None:
         # page they just created.
         preview_links_store.revoke_for_page(project["slug"], current["slug"], current["version"])
         scheduled_publish.forget_page(project["slug"], current["slug"], current["version"])
+        page_notes.forget_page(project["slug"], current["slug"], current["version"])
         git_content_repo.commit_and_push(paths, f"Remove page: {current['title']}", author)
         content_sync.full_sync()
         if current["published"]:

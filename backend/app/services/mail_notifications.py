@@ -1,6 +1,6 @@
 """E-mail to the people who work on the documentation, when something they
 care about happens. Each account chooses for itself, under Account, from
-three kinds:
+these kinds:
 
     review_requested   a page (or a change to a live page) waits for
                        approval -- to every account that can open the admin
@@ -10,6 +10,9 @@ three kinds:
     changed            a page was published, changed while live, or taken
                        off the site -- to every account that wants it,
                        except whoever made the change
+    mentioned          `@you` in a note or a review comment
+    weekly             the week in one message, on Monday
+                       (both sent by services/team_mail.py)
 
 Nothing is sent unless the instance has an SMTP server (services/mailer.py)
 and the account has an address and has ticked the box: no account is
@@ -32,7 +35,7 @@ from app.settings import settings
 
 log = logging.getLogger("docuwaves")
 
-KINDS = ("review_requested", "review_decided", "changed")
+KINDS = ("review_requested", "review_decided", "changed", "mentioned", "weekly")
 _CHANGE_EVENTS = ("published", "updated", "unpublished")
 
 _TEXT = {

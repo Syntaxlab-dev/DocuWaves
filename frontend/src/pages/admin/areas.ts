@@ -12,6 +12,7 @@ import {
   ScrollText,
   SpellCheck,
   Stethoscope,
+  Trash2,
   UserRound,
   Users,
 } from "lucide-react";
@@ -24,6 +25,7 @@ import { useI18n } from "@/lib/i18n";
 export const ADMIN_PANELS = [
   "reviews",
   "import",
+  "trash",
   "insights",
   "quality",
   "users",
@@ -92,6 +94,7 @@ export function useAreas(isAdmin: boolean, canWrite: boolean): { work: Area[]; s
         ...(isAdmin ? [area("branding", t("admin.branding"), Palette, t("settings.branding"))] : []),
         ...(canWrite ? [area("search-settings", t("searchSettings.title"), Search, t("settings.search"))] : []),
         ...(canWrite ? [area("import", t("import.title"), Download, t("settings.import"))] : []),
+        ...(canWrite ? [area("trash", t("trash.title"), Trash2, t("settings.trash"))] : []),
       ],
     },
     {

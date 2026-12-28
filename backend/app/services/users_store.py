@@ -46,6 +46,8 @@ bcrypt hashes are stored as-is -- a bcrypt hash is designed to be safe to
 store (one-way, salted, deliberately slow to brute-force).
 """
 
+import hashlib
+
 import bcrypt
 
 from datetime import datetime, timezone
@@ -327,6 +329,16 @@ def bind_oidc_subject(username: str, subject: str) -> None:
         conn.execute(
             f"UPDATE auth SET oidc_subject = {placeholder} WHERE username = {placeholder}", (subject, username)
         )
+
+
+def credential_fingerprint(username: str) -> str:
+    """Changes when the account's password does; says nothing about it. For
+    what has to end with the password (services/calendar_feed.py)."""
+    with db.get_connection() as conn:
+        row = conn.execute(
+            f"SELECT password_hash, created_at FROM auth WHERE username = {_placeholder()}", (username,)
+        ).fetchone()
+    return "" if row is None else hashlib.sha256(f"{row[0]}\0{row[1]}".encode()).hexdigest()
 
 
 # ---- E-mail notifications (services/mail_notifications.py) ----

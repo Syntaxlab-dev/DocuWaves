@@ -20,6 +20,7 @@ import json
 import os
 import re
 import sys
+from datetime import date
 from pathlib import Path
 
 import yaml
@@ -41,7 +42,9 @@ PIN_RE = re.compile(r"^/p/[^/\s#?]+(?:/[^/\s#?]+)?/pages/[^/\s#?]+$")  # 5.4
 PAGE_KEYS = {
     "title", "order", "published", "reviewed_by", "reviewed_at", "slug", "draft",
     "description", "image", "noindex", "aliases", "tags",
+    "status", "owner", "expires", "on_expiry",
 }
+PAGE_STATUS = ("new", "beta", "deprecated")
 VERSIONS_KEYS = {"current_label", "default", "versions"}
 VERSION_ENTRY_KEYS = {"id", "label", "released"}
 SITE_KEYS = {
@@ -128,6 +131,17 @@ class Reader:
             self.report("field-invalid", path, key)
             return 0
         return value
+
+    @staticmethod
+    def is_day(value: object) -> bool:
+        """An ISO day, quoted or not: YAML reads an unquoted one as a date."""
+        if hasattr(value, "isoformat"):
+            return True
+        try:
+            date.fromisoformat(value if isinstance(value, str) else "")
+        except ValueError:
+            return False
+        return True
 
     def boolean(self, data: dict, key: str, path: Path) -> bool:
         if key not in data or data[key] is None:
@@ -386,6 +400,12 @@ class Reader:
             or any(isinstance(t, bool) or not isinstance(t, str | int | float) or not str(t).strip() for t in tags)
         ):
             self.report("field-invalid", path, "tags")
+        self.text(data, "owner", "", path)
+        for key, allowed in (("status", PAGE_STATUS), ("on_expiry", ("unpublish",))):
+            if data.get(key) not in (None, "", *allowed):
+                self.report("field-invalid", path, key)
+        if data.get("expires") not in (None, "") and not self.is_day(data["expires"]):
+            self.report("field-invalid", path, "expires")
         return {
             "version": version,
             "category": category,

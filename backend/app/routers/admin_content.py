@@ -32,6 +32,7 @@ from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
 from app.services import (
+    calendar_feed,
     activity,
     admin_log,
     backup,
@@ -55,7 +56,9 @@ from app.services import (
     page_finder,
     page_links,
     page_review,
+    mentions,
     page_moves,
+    page_notes,
     page_templates,
     pages_store,
     preview_links_store,
@@ -74,6 +77,7 @@ from app.services import (
     site_redirects,
     snippets,
     static_export,
+    team_mail,
     text_checks,
     translation_drafts,
     trash,
@@ -541,6 +545,7 @@ def admin_update_project(project_id: int, body: ProjectIn, request: Request):
     # Per-project permissions are keyed by slug: they follow a rename.
     project_access.rename_project(project["slug"], updated["slug"] if updated else slug)
     quality.rename_project(project["slug"], updated["slug"] if updated else slug)
+    page_notes.rename_project(project["slug"], updated["slug"] if updated else slug)
     # `id` too: renaming moves the file, and the reindex that follows keys
     # rows by slug -- so the row this call started from is gone and the
     # caller's id is stale. The page endpoint already answers this way; a
@@ -572,6 +577,7 @@ def admin_delete_project(project_id: int, request: Request):
         raise _git_error_response(exc) from exc
     project_access.forget_project(project["slug"])
     quality.forget_project(project["slug"])
+    page_notes.forget_project(project["slug"])
     return {"ok": True}
 
 
@@ -728,6 +734,9 @@ class PageIn(BaseModel):
     # with 409 `page_changed` instead. Blank = no check (API clients, older
     # tabs) -- the behaviour this endpoint always had.
     base_revision: str = ""
+    # What this change is about, for the page's history. Blank = "Update
+    # page: <title>", as always.
+    note: str = Field(default="", max_length=200)
 
 
 @router.get(
@@ -1057,7 +1066,7 @@ def admin_update_page(page_id: int, body: PageIn, request: Request):
     try:
         updated = pages_store.update_page(
             page_id, title, slug, body.markdown_content, body.category_id, _author(request),
-            expected_revision=body.base_revision.strip(),
+            expected_revision=body.base_revision.strip(), note=" ".join(body.note.split()),
         )
     except pages_store.PageChangedError as exc:
         raise HTTPException(
@@ -1165,10 +1174,81 @@ def admin_publish_page(page_id: int, published: bool, request: Request):
     return {"ok": True}
 
 
+# ---- Internal notes (services/page_notes.py) ----
+
+
+class NoteIn(BaseModel):
+    text: str = Field(min_length=1, max_length=page_notes.MAX_TEXT)
+
+
+def _page_place(page_id: int) -> tuple[dict, dict, tuple[str, str, str]]:
+    page = pages_store.get_page(page_id)
+    project = projects_store.get_project(page["project_id"]) if page else None
+    if page is None or project is None:
+        raise HTTPException(status_code=404, detail="Page not found.")
+    return page, project, (project["slug"], page["slug"], page["version"])
+
+
+@router.get("/pages/{page_id}/notes", summary="The authors' own notes on a page, never shown to readers")
+def admin_page_notes(page_id: int):
+    return {"notes": page_notes.listing(*_page_place(page_id)[2])}
+
+
+@router.post(
+    "/pages/{page_id}/notes",
+    summary="Adds a note",
+    description="`@name` sends that account an e-mail, if it asked for those. 409 `too_many` at the limit.",
+)
+def admin_add_note(page_id: int, body: NoteIn, request: Request):
+    page, project, place = _page_place(page_id)
+    text = body.text.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="A note needs a text.")
+    if not page_notes.add(*place, _author(request), text):
+        raise HTTPException(status_code=409, detail="too_many")
+    team_mail.mentioned(text, page, project, _author(request))
+    return {"notes": page_notes.listing(*place)}
+
+
+@router.delete("/pages/{page_id}/notes/{note_id}", summary="Deletes a note")
+def admin_delete_note(page_id: int, note_id: int):
+    _, _, place = _page_place(page_id)
+    if not page_notes.delete(*place, note_id):
+        raise HTTPException(status_code=404, detail="Note not found.")
+    return {"notes": page_notes.listing(*place)}
+
+
+@router.get("/people", summary="The accounts that can be mentioned with an @")
+def admin_people():
+    return {"people": mentions.people()}
+
+
+@router.get(
+    "/calendar",
+    summary="The address of your own calendar",
+    description="Planned publications, expiring pages and due reviews, for any calendar program. Whoever has the "
+    "address can read it; it stops working when you change your password.",
+)
+def admin_calendar(request: Request):
+    return {"path": calendar_feed.address(_author(request))}
+
+
 # ---- Bulk actions ----
 
-_BULK_ACTIONS = ("publish", "unpublish", "move", "delete")
+_BULK_ACTIONS = ("publish", "unpublish", "move", "delete", "set")
 _BULK_MAX = 200
+
+
+class PageMetaIn(BaseModel):
+    description: str = Field(default="", max_length=2000)
+    image: str = Field(default="", max_length=500)
+    noindex: bool = False
+    aliases: list[str] = Field(default_factory=list, max_length=content_files.MAX_ALIASES)
+    tags: list[str] = Field(default_factory=list, max_length=content_files.MAX_TAGS)
+    status: str = Field(default="", max_length=20)
+    owner: str = Field(default="", max_length=content_files.MAX_OWNER)
+    expires: str = Field(default="", max_length=10)
+    on_expiry: str = Field(default="", max_length=20)
 
 
 class BulkIn(BaseModel):
@@ -1176,15 +1256,19 @@ class BulkIn(BaseModel):
     page_ids: list[int] = Field(min_length=1, max_length=_BULK_MAX)
     # For "move": the category every page goes to.
     category_id: int | None = None
+    # For "set": the properties to set, the others stay. `tags` replaces a
+    # page's tags, `add_tags` adds to them.
+    meta: PageMetaIn | None = None
+    add_tags: list[str] = Field(default_factory=list, max_length=content_files.MAX_TAGS)
 
 
 @router.post(
     "/pages/bulk",
-    summary="Publish, unpublish, move or delete several pages at once",
+    summary="Publish, unpublish, move, delete or label several pages at once",
     description="One commit for all of them, and one reindex. Each page is checked as it would be on its own "
     "(permissions per project, frozen versions, approval); a page that cannot be done is reported under "
     "`skipped` with the reason and the others go ahead. `move` needs `category_id` in the same project and "
-    "version as the pages.",
+    "version as the pages. `set` writes the properties in `meta` to every page, in all its languages.",
 )
 def admin_bulk_pages(body: BulkIn, request: Request):
     _require_content_repo()
@@ -1209,7 +1293,7 @@ def admin_bulk_pages(body: BulkIn, request: Request):
     author = _author(request)
     done: list[int] = []
     skipped: list[dict] = []
-    verb = {"publish": "Publish", "unpublish": "Unpublish", "move": "Move", "delete": "Delete"}[body.action]
+    verb = {"publish": "Publish", "unpublish": "Unpublish", "move": "Move", "delete": "Delete", "set": "Set properties of"}[body.action]
     message = f"{verb} {len(pages)} page{'s' if len(pages) != 1 else ''}"
     if target is not None:
         message += f" to {target['name']}"
@@ -1224,6 +1308,14 @@ def admin_bulk_pages(body: BulkIn, request: Request):
                         pages_store.set_published(page["id"], body.action == "publish", author)
                     elif body.action == "delete":
                         pages_store.delete_page(page["id"], author)
+                    elif body.action == "set":
+                        changes = body.meta.model_dump(exclude_unset=True) if body.meta else {}
+                        for language in pages_store.page_languages(page["project_id"], page["slug"], page["version"]):
+                            variant = pages_store.get_page_by_slug(
+                                page["project_id"], page["slug"], language, page["version"]
+                            )
+                            tags = [*variant["meta"].get("tags", []), *body.add_tags] if body.add_tags else None
+                            pages_store.set_meta(variant["id"], {**changes, **({"tags": tags} if tags else {})}, author)
                     else:
                         if page["category_id"] == target["id"]:
                             skipped.append({"id": page["id"], "reason": "unchanged"})
@@ -1372,18 +1464,6 @@ def admin_cancel_schedule(page_id: int):
 @router.get("/schedule", summary="Every draft that is scheduled to go live, soonest first")
 def admin_upcoming_schedule():
     return {"scheduled": scheduled_publish.upcoming()}
-
-
-class PageMetaIn(BaseModel):
-    description: str = Field(default="", max_length=2000)
-    image: str = Field(default="", max_length=500)
-    noindex: bool = False
-    aliases: list[str] = Field(default_factory=list, max_length=content_files.MAX_ALIASES)
-    tags: list[str] = Field(default_factory=list, max_length=content_files.MAX_TAGS)
-    status: str = Field(default="", max_length=20)
-    owner: str = Field(default="", max_length=content_files.MAX_OWNER)
-    expires: str = Field(default="", max_length=10)
-    on_expiry: str = Field(default="", max_length=20)
 
 
 @router.put(
@@ -1558,7 +1638,10 @@ def admin_review_withdraw(page_id: int, request: Request):
     "editor view; `review.comments` lists every comment, `outdated` when its passage is no longer in the text.",
 )
 def admin_review_add_comment(page_id: int, body: ReviewCommentIn, request: Request):
-    return _review_action(page_review.add_comment, page_id, _author(request), body.quote, body.text)
+    view = _review_action(page_review.add_comment, page_id, _author(request), body.quote, body.text)
+    page = pages_store.get_page(page_id)
+    team_mail.mentioned(body.text, page, projects_store.get_project(page["project_id"]), _author(request))
+    return view
 
 
 @router.post("/pages/{page_id}/review/comments/{comment_id}/resolve", summary="Mark a comment done")
@@ -2294,7 +2377,6 @@ def _store_site_asset(filename: str, data: bytes, author: str) -> dict:
 )
 def admin_diagnostics():
     return diagnostics.report()
-
 
 
 @router.get(

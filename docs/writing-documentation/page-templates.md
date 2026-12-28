@@ -4,7 +4,7 @@ published: true
 title: Page templates
 ---
 
-A new page opens empty, with four skeletons offered above the editor. Pick
+A new page opens empty, with four skeletons and your own templates offered above the editor. Pick
 one and it fills the body in; type a character instead and the offer is
 gone.
 
@@ -51,7 +51,19 @@ language code to go on, so you get whatever the admin interface is set to.
 A language no translation exists for falls back to English rather than
 leaving the picker empty.
 
-They are shipped with the application, not stored in your content
-repository — so they arrive with an update and there is nothing to migrate.
-There is currently no way to add your own; if you want a fifth structure,
-write the page once and copy it.
+The four are shipped with the application, not stored in your content
+repository, so they arrive with an update and there is nothing to migrate.
+
+## Your own templates
+
+Write a page the way you want the next ones to look. Then open the menu next
+to it in the page list and choose **Save as template**. From now on it stands
+in front of the four on every empty page.
+
+- A template keeps the text as it was. Changing the page later changes
+  nothing about the template; save it again under the same name to replace it.
+- The small cross next to one of your templates deletes it. Pages made from it
+  stay as they are.
+- They are files in `content/_templates/`, so they can also be written by hand
+  or arrive with a pull request. See
+  [the fields](/p/docuwaves/pages/yaml-and-frontmatter-fields).

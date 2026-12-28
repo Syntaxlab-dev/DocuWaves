@@ -1,3 +1,4 @@
+import { GlossaryCsvButton } from "@/components/GlossaryCsvButton";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Plus, Trash2, X } from "lucide-react";
@@ -220,9 +221,18 @@ export function SnippetsCard({
             aria-label={t("snippets.glossary")}
           />
           {!locked && (
-            <Button size="sm" onClick={saveGlossary} disabled={busy || !glossaryDirty}>
-              {t("admin.save")}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" onClick={saveGlossary} disabled={busy || !glossaryDirty}>
+                {t("admin.save")}
+              </Button>
+              <GlossaryCsvButton
+                glossary={glossaryText}
+                onChange={(text) => {
+                  setGlossaryText(text);
+                  setGlossaryDirty(true);
+                }}
+              />
+            </div>
           )}
         </section>
 

@@ -18,9 +18,11 @@ from app.services import (
     content_sync,
     content_versions,
     git_content_repo,
+    page_moves,
     pages_store,
     projects_store,
     site_languages,
+    site_redirects,
 )
 
 _COMMITS = 1000
@@ -55,6 +57,7 @@ def _entries() -> dict[tuple, dict]:
     found: dict[tuple, dict] = {}
     projects: dict[str, dict | None] = {}
     seen: set[tuple] = set()
+    moved = site_redirects.read()
     for file in git_content_repo.deleted_files("content", _COMMITS):
         place = _place(file["path"])
         if place is None:
@@ -72,6 +75,10 @@ def _entries() -> dict[tuple, dict]:
             if project is None or version != content_versions.writable_version(project_slug):
                 continue
             if pages_store.slug_taken(project["id"], version, slug):
+                continue
+            # Moved to another project (services/page_moves.py), which git
+            # does not recognise in a very short page.
+            if any(address in moved for address in page_moves.addresses(project_slug, version, slug)):
                 continue
             found[key] = {
                 "sha": file["sha"],

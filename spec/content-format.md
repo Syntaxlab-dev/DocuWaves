@@ -36,6 +36,7 @@ _site/                             files the site settings point at
 _redirects.yml                     old addresses of the whole site (section 8.2)
 _search.yml                        synonyms and pinned search results (section 5.4)
 _writing.yml                       words to avoid (section 5.5)
+_templates/                        what a new page can start from (section 5.6)
 <project>/
   _project.yml                     marks the directory as a project
   _versions.yml                    only for a versioned project (section 7)
@@ -235,6 +236,26 @@ reported. The file changes nothing a reader sees. A reader without such a
 check MAY ignore it. One that has it drops an entry whose value is a list, a
 mapping or a boolean and reports `field-invalid`.
 
+### 5.6 `_templates/`
+
+Texts a new page can start from, one Markdown file each, directly in
+`content/`. The name follows the rules for a page file, language included:
+`incident-report.md`, `incident-report.de.md`.
+
+```markdown
+---
+title: Incident report
+description: What happened and what we learned
+---
+
+## What happened
+```
+
+`title` is the name to choose it by (default: the slug), `description` a line
+on what it is for. The body is copied into the new page. A template is not a
+page: a reader MUST NOT show it, list it or find it in a search. A reader
+without an editor MAY ignore the directory.
+
 ## 6. Pages
 
 A page file is optional YAML frontmatter between two lines of `---`,
@@ -264,10 +285,14 @@ Install it like this.
 | `noindex` | boolean | `false` | `true` asks search engines to leave the page out. It stays readable |
 | `aliases` | list of strings | `[]` | Further slugs that lead to this page (section 8.1). At most 20 |
 | `tags` | list of strings | `[]` | Topics, across categories. Two that differ only in case are one. At most 20, of 40 characters |
+| `status` | string | `""` | `new`, `beta` or `deprecated`. Shown next to the title |
+| `owner` | string | `""` | Who looks after the page: a person or a team. At most 80 characters |
+| `expires` | string | `""` | The last day on which the page is right, as `YYYY-MM-DD` |
+| `on_expiry` | string | `""` | `unpublish` makes the page a draft after that day. Empty: it stays, and a reader SHOULD say that it is out of date |
 | `slug` | string | — | Docs-as-code only |
 | `draft` | boolean | `false` | Docs-as-code only |
 
-The last five before `slug` are per language, like the title. A writer MUST
+`description` to `on_expiry` are per language, like the title. A writer MUST
 keep a frontmatter key it does not know when it rewrites a page file.
 
 ### 6.1 The body
@@ -407,6 +432,7 @@ shape is described in [conformance/README.md](conformance/README.md).
 - A change to what an existing file means is a **major** version (2.0).
 
 Version 1.1 adds the page fields `description`, `image`, `noindex`,
-`aliases` and `tags`, and the site-wide files `_redirects.yml`,
-`_search.yml` and `_writing.yml`. It describes the format
+`aliases`, `tags`, `status`, `owner`, `expires` and `on_expiry`, the
+site-wide files `_redirects.yml`, `_search.yml` and `_writing.yml`, and the
+directory `_templates/`. It describes the format
 DocuWaves 3.0 reads and writes. Version 1.0 was DocuWaves 2.3.

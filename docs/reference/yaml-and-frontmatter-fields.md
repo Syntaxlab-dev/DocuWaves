@@ -99,6 +99,10 @@ Install it like this.
 | `noindex` | boolean | `false` | `true` keeps the page out of search engines. It stays readable |
 | `aliases` | list of strings | *(none)* | Further names that redirect to this page. At most 20 |
 | `tags` | list of strings | *(none)* | Topics, shown on the page and listed under `/tags`. At most 20, of 40 characters |
+| `status` | string | *(none)* | `new`, `beta` or `deprecated`, shown as a label. See [Who looks after a page](/p/docuwaves/pages/who-looks-after-a-page) |
+| `owner` | string | *(none)* | The person or team that looks after the page. At most 80 characters |
+| `expires` | string | *(none)* | The last day on which the page is right, `YYYY-MM-DD` |
+| `on_expiry` | string | *(none)* | `unpublish` makes it a draft after that day |
 | `slug` | string | *(the file name)* | Docs-as-code only: pins the page's address |
 | `draft` | boolean | `false` | Docs-as-code only: `true` keeps a synced page a draft |
 
@@ -169,6 +173,12 @@ avoid:
 | Field | Type | Meaning |
 |---|---|---|
 | `avoid` | mapping | Word or phrase to its replacement, `""` for "leave it out" |
+
+## `content/_templates/<name>.md`
+
+The site's own [page templates](/p/docuwaves/pages/page-templates): `title` and
+`description` in the frontmatter, the body is what the new page starts with.
+`<name>.de.md` is the German one.
 
 ## `content/_redirects.yml`
 

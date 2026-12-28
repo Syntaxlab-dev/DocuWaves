@@ -18,6 +18,10 @@ log = logging.getLogger("docuwaves")
 AUTHOR = "DocuWaves"
 
 
+def is_working_version(project: dict, version: str) -> bool:
+    return version == content_versions.writable_version(project["slug"])
+
+
 def due(today: date | None = None) -> list[int]:
     """The ids of the live pages whose day has come and who asked to go.
     Working versions only: what a frozen one says is what was released."""
@@ -35,7 +39,7 @@ def due(today: date | None = None) -> list[int]:
         if properties.get("on_expiry") != "unpublish" or properties.get("expires", "9999") >= day:
             continue
         project = projects_store.get_project(project_id)
-        if project and version == content_versions.writable_version(project["slug"]):
+        if project and is_working_version(project, version):
             found.append(page_id)
     return found
 

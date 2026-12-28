@@ -239,9 +239,22 @@ In progress. More than 100 features and 50 improvements, in seven packages.
 | ✅ | Links follow a renamed page; deleting a linked page asks first | M |
 | ✅ | The same checks in a pull request (`tools/docuwaves-lint --pages`) | M |
 
-### Packages 6 and 7
+### Package 6: working together
 
 | | Item | Effort |
 |---|---|---|
-| ⬜ | 6: working together | L |
-| ⬜ | 7: automation and operation | L |
+| ✅ | Status, owner and expiry day of a page, for many pages at once too | M |
+| ✅ | Duplicate a page, move it to another project | M |
+| ✅ | A trash for deleted pages | M |
+| ✅ | The site's own page templates | S |
+| ✅ | Internal notes, `@name` in notes and comments | M |
+| ✅ | A weekly e-mail, reminders for waiting approvals, e-mails in the site's look | M |
+| ✅ | An editorial calendar to subscribe to | S |
+| ✅ | Any two versions compared, changed words marked, own messages in the history | M |
+| ✅ | Word import, pasting from Word and Google Docs, a glossary from CSV | L |
+
+### Package 7
+
+| | Item | Effort |
+|---|---|---|
+| ⬜ | Automation and operation | L |

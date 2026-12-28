@@ -4,6 +4,7 @@ import { ImageEditor } from "@/components/ImageEditor";
 import { editable } from "@/lib/imageEdit";
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ChangeEvent,
@@ -35,6 +36,7 @@ import {
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { formatIsoDate } from "@/lib/dates";
+import { unifiedDiff } from "@/lib/unifiedDiff";
 import { languageName } from "@/lib/lang";
 import { useSite } from "@/lib/site";
 import { askConfirm } from "@/components/ConfirmDialog";
@@ -335,6 +337,8 @@ export function HistoryPanel({
   const [selected, setSelected] = useState<PageVersion | null>(null);
   const [loadingSha, setLoadingSha] = useState("");
   const [restoring, setRestoring] = useState(false);
+  // What the opened version is compared with: "" = the one before it.
+  const [against, setAgainst] = useState<PageVersion | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -356,12 +360,25 @@ export function HistoryPanel({
       return;
     }
     setLoadingSha(sha);
+    setAgainst(null);
     try {
       setSelected(await api.adminPageVersion(pageId, sha));
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : t("common.error"));
     } finally {
       setLoadingSha("");
+    }
+  }
+
+  async function onCompare(sha: string) {
+    if (!sha) {
+      setAgainst(null);
+      return;
+    }
+    try {
+      setAgainst(await api.adminPageVersion(pageId, sha));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t("common.error"));
     }
   }
 
@@ -378,6 +395,16 @@ export function HistoryPanel({
       setRestoring(false);
     }
   }
+
+  // Told forwards in time, whichever of the two was opened. The list is
+  // newest first.
+  const shownDiff = useMemo(() => {
+    if (!selected || !against || !history) return selected?.diff ?? "";
+    const place = (version: PageVersion) => history.commits.findIndex((commit) => commit.sha === version.sha);
+    const [older, newer] = place(against) > place(selected) ? [against, selected] : [selected, against];
+    const text = (version: PageVersion) => `# ${version.title}\n\n${version.markdown_content}`;
+    return unifiedDiff(text(older), text(newer));
+  }, [selected, against, history]);
 
   if (failed) return <p className="text-sm text-[var(--muted)]">{t("common.error")}</p>;
   if (!history) return <SkeletonLines rows={3} label={t("common.loading")} />;
@@ -459,14 +486,35 @@ export function HistoryPanel({
                   )}
 
                   <div>
-                    <h4 className="mb-1 text-xs font-medium uppercase tracking-wide text-[var(--muted)]">
-                      {t("admin.historyDiff")}
-                    </h4>
-                    {selected.status === "A" && (
+                    <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <h4 className="text-xs font-medium uppercase tracking-wide text-[var(--muted)]">
+                        {t("admin.historyDiff")}
+                      </h4>
+                      {history.commits.length > 1 && (
+                        <label className="ml-auto flex items-center gap-2 text-xs text-[var(--muted)]">
+                          {t("admin.historyCompare")}
+                          <select
+                            value={against?.sha ?? ""}
+                            onChange={(e) => void onCompare(e.target.value)}
+                            className="h-7 max-w-64 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-[var(--ink)]"
+                          >
+                            <option value="">{t("admin.historyBefore")}</option>
+                            {history.commits
+                              .filter((other) => other.sha !== selected.sha)
+                              .map((other) => (
+                                <option key={other.sha} value={other.sha}>
+                                  {`${formatCommitDate(other.date, uiLang)}, ${other.author}: ${other.subject}`}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                      )}
+                    </div>
+                    {!against && selected.status === "A" && (
                       <p className="mb-2 text-xs text-[var(--muted)]">{t("admin.historyFirstVersion")}</p>
                     )}
-                    {selected.diff.trim() ? (
-                      <DiffView diff={selected.diff} />
+                    {shownDiff.trim() ? (
+                      <DiffView diff={shownDiff} />
                     ) : (
                       <p className="text-sm text-[var(--muted)]">{t("admin.historyDiffNone")}</p>
                     )}
