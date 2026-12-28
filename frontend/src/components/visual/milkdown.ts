@@ -133,6 +133,13 @@ export function tidyMarkdown(markdown: string): string {
       );
       continue;
     }
+    // With a title or a fold sign the box is an ordinary quote in here, whose
+    // first line can be edited; only the escape has to go again.
+    const titled = /^((?:>[ \t]?)+)\\\[!((?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:[+-]|[ \t]+\S).*)$/i.exec(line);
+    if (titled) {
+      out.push(`${titled[1]}[!${titled[2]}`);
+      continue;
+    }
     const callout = /^((?:>[ \t]?)+)\\?\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/i.exec(line);
     if (callout) {
       out.push(`${callout[1]}[!${callout[2].toUpperCase()}]`);

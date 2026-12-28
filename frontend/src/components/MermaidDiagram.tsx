@@ -122,6 +122,7 @@ export function MermaidDiagram({ code }: { code: string }) {
   }, [svg]);
 
   if (error !== null) {
+    const failedLine = Number(/\bline (\d+)/i.exec(error)?.[1] ?? 0);
     // The source, then why there is no picture of it. The same <pre> and the
     // same copy button as any other fenced block, so a diagram that does not
     // parse degrades to exactly what the block would have looked like without
@@ -130,10 +131,20 @@ export function MermaidDiagram({ code }: { code: string }) {
     return (
       <DiagramFrame code={code}>
         <pre>
-          <code>{code}</code>
+          <code>
+            {code.split("\n").map((text, i) => (
+              <span key={i} className={i + 1 === failedLine ? "mermaid-error-line" : undefined}>
+                {text}
+                {"\n"}
+              </span>
+            ))}
+          </code>
         </pre>
         <p className="mermaid-error">
-          <strong>{t("page.diagramFailed")}</strong>
+          <strong>
+            {t("page.diagramFailed")}
+            {failedLine > 0 && ` (${t("page.diagramLine").replace("{line}", String(failedLine))})`}
+          </strong>
           {error && <span className="mermaid-error-detail">{error}</span>}
         </p>
       </DiagramFrame>

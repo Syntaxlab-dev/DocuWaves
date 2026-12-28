@@ -31,6 +31,12 @@ export function CopyButton({ getText }: { getText: () => string }) {
   }
 
   return (
+    <>
+    {/* The change of the button's label is silent to a screen reader, whose
+        user is still on the button; this is said out loud. */}
+    <span role="status" className="sr-only">
+      {state === "copied" ? t("page.copied") : state === "failed" ? t("page.copyFailed") : ""}
+    </span>
     <button
       type="button"
       onClick={copy}
@@ -42,6 +48,7 @@ export function CopyButton({ getText }: { getText: () => string }) {
       {state === "copied" ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
       {state !== "idle" && <span>{state === "copied" ? t("page.copied") : t("page.copyFailed")}</span>}
     </button>
+    </>
   );
 }
 

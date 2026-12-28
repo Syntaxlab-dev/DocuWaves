@@ -170,11 +170,26 @@ In progress. More than 100 features and 50 improvements, in seven packages.
 | ✅ | Unknown frontmatter keys survive a save | S |
 | ✅ | Content format 1.1, with a conformance case and linter checks | S |
 
-### Packages 2 to 7
+### Package 2: more building blocks for writing
 
 | | Item | Effort |
 |---|---|---|
-| ⬜ | 2: more building blocks for writing | L |
+| ✅ | Folding text, and questions with answers that search engines read as such | M |
+| ✅ | Columns, timelines, key figures, definitions, file trees, buttons | M |
+| ✅ | Checklists that remember the reader's ticks | S |
+| ✅ | Image galleries and before/after sliders | S |
+| ✅ | YouTube, Vimeo and PeerTube videos that load only on click | S |
+| ✅ | Tables and bar or line charts from CSV | M |
+| ✅ | Callouts with their own title that can fold | S |
+| ✅ | Terminal blocks that copy only the commands; added and removed code lines | S |
+| ✅ | Keys and colour codes | S |
+| ✅ | All blocks in the "/" menu, the cheat sheet, the static export and the EPUB | M |
+| ✅ | Links to a tab and to h4 headings; diagram errors mark their line | S |
+
+### Packages 3 to 7
+
+| | Item | Effort |
+|---|---|---|
 | ⬜ | 3: a better search | L |
 | ⬜ | 4: reading comfort | L |
 | ⬜ | 5: quality checks for the content | L |

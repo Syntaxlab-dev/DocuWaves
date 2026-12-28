@@ -5,17 +5,25 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import type { Pluggable } from "unified";
 import type { Element, ElementContent } from "hast";
+import { Checklist, ChecklistItem, TaskCheckbox } from "@/components/blocks/Checklist";
+import { Compare } from "@/components/blocks/Compare";
+import { CsvTable } from "@/components/blocks/CsvTable";
+import { DataChart } from "@/components/blocks/DataChart";
+import { Fold } from "@/components/blocks/Fold";
+import { Video } from "@/components/blocks/Video";
 import { CopyButton } from "@/components/CopyButton";
 import { GlossaryTerm } from "@/components/GlossaryTerm";
 import { MermaidDiagram } from "@/components/MermaidDiagram";
 import { OpenApiReference } from "@/components/OpenApiReference";
 import { Tabs } from "@/components/Tabs";
+import { remarkBlockGroups } from "@/lib/blockGroups";
 import { remarkBlocks } from "@/lib/blocks";
 import { remarkCallouts, type CalloutKind } from "@/lib/callouts";
 import { rehypeGlossary, type GlossaryEntry } from "@/lib/glossary";
 import { collectHeadings, stripRedundantTitle } from "@/lib/headings";
 import { useI18n } from "@/lib/i18n";
 import { remarkTabs } from "@/lib/tabs";
+import { commandsOf, TERMINAL_LANGUAGES } from "@/lib/terminal";
 import { InsideLink, ZoomImage } from "@/components/ZoomImage";
 import { PreviewLink } from "@/components/LinkPreview";
 
@@ -73,7 +81,7 @@ const lazyRehype = {
   highlight: {
     plugin: null as Pluggable | null,
     loading: null as Promise<Pluggable> | null,
-    load: () => import("rehype-highlight").then((module): Pluggable => [module.default, { plainText: ["mermaid", "openapi"] }]),
+    load: () => import("rehype-highlight").then((module): Pluggable => [module.default, { plainText: ["mermaid", "openapi", "chart", "csv", "terminal"] }]),
   },
 };
 
@@ -141,7 +149,7 @@ export function MarkdownView({
   // render-order counter.
   const headingIds = useMemo(() => {
     const byLine = new Map<number, string>();
-    for (const heading of collectHeadings(body)) byLine.set(heading.line, heading.id);
+    for (const heading of collectHeadings(body, 4)) byLine.set(heading.line, heading.id);
     return byLine;
   }, [body]);
 
@@ -164,8 +172,9 @@ export function MarkdownView({
         // which matters because these pages are also printed.
         // remarkCallouts: GitHub's `> [!WARNING]` boxes, see lib/callouts.ts.
         // remarkTabs: `<!-- tabs -->` groups, see lib/tabs.ts.
-        // remarkBlocks: steps, cards and badges, see lib/blocks.ts.
-        remarkPlugins={[remarkGfm, remarkMath, remarkTabs, remarkCallouts, remarkBlocks]}
+        // remarkBlockGroups: folding text and columns, see lib/blockGroups.ts.
+        // remarkBlocks: steps, cards, badges and the like, see lib/blocks.ts.
+        remarkPlugins={[remarkGfm, remarkMath, remarkTabs, remarkBlockGroups, remarkCallouts, remarkBlocks]}
         // Highlighting and KaTeX: see lazyRehype above.
         rehypePlugins={rehypePlugins}
         urlTransform={urlTransform}
@@ -261,6 +270,27 @@ export function MarkdownView({
               </Heading>
             );
           },
+          h4({ node, children, ...props }) {
+            return (
+              <Heading tag="h4" id={headingIds.get(node?.position?.start.line ?? -1)} label={t("page.headingAnchor")} {...props}>
+                {children}
+              </Heading>
+            );
+          },
+          details({ node, children, ...props }) {
+            void node;
+            return <Fold {...props}>{children}</Fold>;
+          },
+          input({ node, ...props }) {
+            void node;
+            return <TaskCheckbox {...props} />;
+          },
+          li({ node, children, ...props }) {
+            const className = node?.properties?.className;
+            const item = <li {...props}>{children}</li>;
+            if (!node || !Array.isArray(className) || !className.includes("task-list-item")) return item;
+            return <ChecklistItem.Provider value={taskText(node)}>{item}</ChecklistItem.Provider>;
+          },
           pre({ node, children, ...props }) {
             // A ```mermaid block is a picture, not code -- everything else
             // stays the fenced block it always was.
@@ -269,13 +299,20 @@ export function MarkdownView({
             // A ```openapi block is an API reference, see OpenApiReference.
             const spec = fencedSource(node, "openapi");
             if (spec !== null) return <OpenApiReference source={spec} />;
-            const { title, language, lineNumbers, marked, lines } = codeInfo(node);
+            const { title, language, lineNumbers, marked, added, removed, lines, words } = codeInfo(node);
+            const source = language === "csv" || language === "chart" ? (fencedSource(node, language) ?? "") : "";
+            if (language === "csv" && words.includes("table")) return <CsvTable source={source} title={title} />;
+            if (language === "chart") {
+              return <DataChart source={source} kind={words.includes("line") ? "line" : "bar"} title={title} />;
+            }
             return (
               <CodeBlock
                 title={title}
                 language={language}
                 lineNumbers={lineNumbers}
                 marked={marked}
+                added={added}
+                removed={removed}
                 lines={lines}
                 {...props}
               >
@@ -293,6 +330,15 @@ export function MarkdownView({
             // A panel: Tabs wraps it in the element that does the showing
             // and hiding, so it adds no box of its own.
             if (node?.properties?.dataTabLabel !== undefined) return <>{children}</>;
+            if (node?.properties?.dataCompare !== undefined) return <Compare>{children}</Compare>;
+            if (node?.properties?.dataChecklist !== undefined) return <Checklist>{children}</Checklist>;
+            if (node?.properties?.dataVideo !== undefined) {
+              return (
+                <Video url={String(node.properties.dataVideo)} title={String(node.properties.dataVideoTitle ?? "")}>
+                  {children}
+                </Video>
+              );
+            }
             return <div {...props}>{children}</div>;
           },
           span({ node, children, ...props }) {
@@ -309,12 +355,28 @@ export function MarkdownView({
             const kind = node?.properties?.dataCallout as CalloutKind | undefined;
             if (!kind) return <blockquote {...props}>{children}</blockquote>;
             const { icon: Icon, label } = CALLOUTS[kind];
+            const own = node?.properties?.dataCalloutTitle;
+            const heading = (
+              <>
+                <Icon className="h-4 w-4" aria-hidden="true" />
+                {/* The kind is only a colour and an icon once the box has a
+                    title of its own: said in words for whoever sees neither. */}
+                {own ? <span className="sr-only">{t(label)}: </span> : null}
+                {own ? String(own) : t(label)}
+              </>
+            );
+            const fold = node?.properties?.dataCalloutFold;
+            if (fold) {
+              return (
+                <details className={`callout callout-${kind}`} open={fold === "open"}>
+                  <summary className="callout-title">{heading}</summary>
+                  {children}
+                </details>
+              );
+            }
             return (
               <div className={`callout callout-${kind}`} role="note">
-                <p className="callout-title">
-                  <Icon className="h-4 w-4" aria-hidden="true" />
-                  {t(label)}
-                </p>
+                <p className="callout-title">{heading}</p>
                 {children}
               </div>
             );
@@ -337,7 +399,7 @@ function Heading({
   label,
   children,
   ...props
-}: { tag: "h2" | "h3"; id?: string; label: string; children?: ReactNode } & HTMLAttributes<HTMLHeadingElement>) {
+}: { tag: "h2" | "h3" | "h4"; id?: string; label: string; children?: ReactNode } & HTMLAttributes<HTMLHeadingElement>) {
   if (!id) return <Tag {...props}>{children}</Tag>;
   return (
     <Tag {...props} id={id}>
@@ -365,26 +427,51 @@ const CALLOUTS = {
  * The part after the language is the fence's "meta" string, which Markdown
  * itself ignores and remark hands through on the <code> element. Read here:
  * `title`, `{…}` (lines to highlight, the notation other docs tools use
- * too) and `showLineNumbers`. Anything else is left alone, so a meta string
+ * too), `ins={…}` and `del={…}` (lines added and removed) and
+ * `showLineNumbers`. `words` is what is left, for the blocks that read more
+ * (`csv table`, `chart line`). Anything else is left alone, so a meta string
  * written for another tool does no harm here.
  */
-export function parseCodeMeta(meta: string): { title: string; lineNumbers: boolean; marked: Set<number> } {
+export function parseCodeMeta(meta: string): {
+  title: string;
+  lineNumbers: boolean;
+  marked: Set<number>;
+  added: Set<number>;
+  removed: Set<number>;
+  words: string[];
+} {
   const title = /(?:^|\s)title=(?:"([^"]*)"|'([^']*)'|(\S+))/.exec(meta);
-  const marked = new Set<number>();
   // Outside the title's quotes, so a file called "a{1}.txt" marks nothing.
   const rest = title ? meta.replace(title[0], " ") : meta;
-  const ranges = /(?:^|\s)\{([\d\s,-]+)\}/.exec(rest);
-  for (const part of ranges ? ranges[1].split(",") : []) {
-    const [from, to] = part.split("-").map((n) => parseInt(n.trim(), 10));
-    if (!Number.isFinite(from)) continue;
-    const end = Number.isFinite(to) ? Math.min(to, from + 500) : from;
-    for (let line = from; line <= end; line++) if (line > 0) marked.add(line);
-  }
   return {
     title: title ? (title[1] ?? title[2] ?? title[3] ?? "").trim() : "",
     lineNumbers: /(?:^|\s)(?:showLineNumbers|lineNumbers|linenums)(?:\s|$)/.test(rest),
-    marked,
+    marked: lineSet(/(?:^|\s)\{([\d\s,-]+)\}/.exec(rest)?.[1]),
+    added: lineSet(/(?:^|\s)ins=\{([\d\s,-]+)\}/.exec(rest)?.[1]),
+    removed: lineSet(/(?:^|\s)del=\{([\d\s,-]+)\}/.exec(rest)?.[1]),
+    words: rest.toLowerCase().split(/\s+/).filter(Boolean),
   };
+}
+
+/** The lines "2,5-7" names. */
+function lineSet(ranges = ""): Set<number> {
+  const lines = new Set<number>();
+  for (const part of ranges.split(",")) {
+    const [from, to] = part.split("-").map((n) => parseInt(n.trim(), 10));
+    if (!Number.isFinite(from)) continue;
+    const end = Number.isFinite(to) ? Math.min(to, from + 500) : from;
+    for (let line = from; line <= end; line++) if (line > 0) lines.add(line);
+  }
+  return lines;
+}
+
+/** A task's own words, without the tasks nested under it. */
+function taskText(item: Element): string {
+  return item.children
+    .filter((child) => !(child.type === "element" && (child.tagName === "ul" || child.tagName === "ol")))
+    .map((child) => textOf(child as ElementContent))
+    .join("")
+    .trim();
 }
 
 function textOf(node: ElementContent | Element): string {
@@ -393,16 +480,10 @@ function textOf(node: ElementContent | Element): string {
   return "";
 }
 
-function codeInfo(node?: Element): {
-  title: string;
-  language: string;
-  lineNumbers: boolean;
-  marked: Set<number>;
-  lines: number;
-} {
+function codeInfo(node?: Element): ReturnType<typeof parseCodeMeta> & { language: string; lines: number } {
   const code = node?.children.find((child) => child.type === "element");
   if (code?.type !== "element" || code.tagName !== "code")
-    return { title: "", language: "", lineNumbers: false, marked: new Set(), lines: 0 };
+    return { ...parseCodeMeta(""), language: "", lines: 0 };
   const meta = typeof code.data === "object" && code.data && "meta" in code.data ? String(code.data.meta ?? "") : "";
   const className = code.properties?.className;
   const languageClass = Array.isArray(className)
@@ -421,6 +502,8 @@ function CodeBlock({
   language,
   lineNumbers = false,
   marked,
+  added,
+  removed,
   lines = 0,
   ...props
 }: HTMLAttributes<HTMLPreElement> & {
@@ -428,13 +511,20 @@ function CodeBlock({
   language?: string;
   lineNumbers?: boolean;
   marked?: Set<number>;
+  added?: Set<number>;
+  removed?: Set<number>;
   lines?: number;
 }) {
   const preRef = useRef<HTMLPreElement>(null);
-  const marks = [...(marked ?? [])].filter((line) => line <= lines);
+  const marks = [
+    ...[...(marked ?? [])].map((line) => ({ line, kind: "" })),
+    ...[...(added ?? [])].map((line) => ({ line, kind: " is-added" })),
+    ...[...(removed ?? [])].map((line) => ({ line, kind: " is-removed" })),
+  ].filter(({ line }) => line <= lines);
+  const terminal = TERMINAL_LANGUAGES.has(language ?? "");
 
   return (
-    <div className={`code-block${title ? " has-title" : ""}`}>
+    <div className={`code-block${title ? " has-title" : ""}${terminal ? " is-terminal" : ""}`}>
       {/* A file name says where this code goes, which is the question a
           reader copying it has first. The language is only shown next to a
           title: on its own the highlighting already says it. */}
@@ -450,8 +540,8 @@ function CodeBlock({
           because a <pre> never wraps (in print, where it does, they are
           left out). Copying takes the <pre>'s text, so neither is copied. */}
       <div className={`code-body${lineNumbers ? " has-numbers" : ""}`}>
-        {marks.map((line) => (
-          <span key={line} className="code-mark" style={{ "--line": line - 1 } as CSSProperties} aria-hidden="true" />
+        {marks.map(({ line, kind }) => (
+          <span key={line + kind} className={`code-mark${kind}`} style={{ "--line": line - 1 } as CSSProperties} aria-hidden="true" />
         ))}
         {lineNumbers && (
           <span className="code-gutter" aria-hidden="true">
@@ -469,7 +559,13 @@ function CodeBlock({
       {/* textContent of the rendered <pre>, not the Markdown source: by this
           point rehype-highlight has split the code into nested <span>s, and
           the DOM is where the block's plain text still exists in one piece. */}
-      <CopyButton getText={() => preRef.current?.textContent ?? ""} />
+      <CopyButton
+        getText={() => {
+          const text = preRef.current?.textContent ?? "";
+          // Pasting what a terminal answered back into one helps nobody.
+          return terminal ? commandsOf(text) : text;
+        }}
+      />
     </div>
   );
 }

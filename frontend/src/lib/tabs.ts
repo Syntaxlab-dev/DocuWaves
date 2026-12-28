@@ -29,6 +29,7 @@
  * page: someone on Linux picks "Linux" once, not once per code sample.
  */
 import { useSyncExternalStore } from "react";
+import { slugifyHeading } from "@/lib/headingSlug";
 
 const OPEN = /^<!--\s*tabs\s*-->$/i;
 const CLOSE = /^<!--\s*\/tabs\s*-->$/i;
@@ -156,6 +157,17 @@ export function activeTabIndex(labels: string[], preferences: string[]): number 
     if (index !== -1) return index;
   }
   return 0;
+}
+
+/** Which of these tabs an address asks for: `#tab-linux` opens "Linux". */
+export function tabFromHash(labels: string[], hash: string): number {
+  let wanted = hash;
+  try {
+    wanted = decodeURIComponent(hash);
+  } catch {
+    // A stray % in the address: compared as it is.
+  }
+  return labels.findIndex((label) => wanted === `#tab-${slugifyHeading(label)}`);
 }
 
 function subscribe(listener: () => void) {

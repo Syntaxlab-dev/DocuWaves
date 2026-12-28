@@ -19,34 +19,25 @@
 export interface Heading {
   /** 1-based line in the Markdown source the heading starts on. */
   line: number;
-  level: 2 | 3;
+  level: 2 | 3 | 4;
   /** Display text: the heading's inline Markdown, flattened. */
   text: string;
   id: string;
 }
 
+import { closesFold, foldOpenedBy } from "@/lib/blockGroups";
+import { slugifyHeading } from "@/lib/headingSlug";
 import { isTabsClose, isTabsOpen } from "@/lib/tabs";
+
+export { slugifyHeading };
 
 /** Opening or closing fence of a fenced code block. A `## ...` line inside
  *  one is code, never a heading, and must not end up in the contents. */
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 
-/** ATX heading, h2/h3 only -- with GFM's optional closing run of `#`
+/** ATX heading, h2 to h4 -- with GFM's optional closing run of `#`
  *  (`## Title ##`) stripped, which is part of the syntax, not the title. */
-const ATX_HEADING = /^ {0,3}(#{2,3})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
-
-export function slugifyHeading(text: string): string {
-  const slug = text
-    .toLowerCase()
-    // \p{L}/\p{N} rather than a-z0-9: this instance's docs are written in
-    // German too, and mangling "Fehlerbehebung für Umlaute" into an
-    // ASCII-only id would make deep links unreadable for no benefit --
-    // a fragment is percent-encoded by the browser either way.
-    .replace(/[^\p{L}\p{N}\s-]/gu, "")
-    .trim()
-    .replace(/[\s-]+/g, "-");
-  return slug || "section";
-}
+const ATX_HEADING = /^ {0,3}(#{2,4})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
 
 /** Inline Markdown flattened to the text a reader actually sees, so the
  *  contents entry for `## Using \`--force\`` reads "Using --force" and its
@@ -59,7 +50,9 @@ export function inlineText(markdown: string): string {
 }
 
 /**
- * Every h2/h3 in a page, in source order, with a unique id each.
+ * Every heading down to `depth` in a page, in source order, with a unique id
+ * each. The contents take the default; the renderer asks for h4 as well, which
+ * can be linked to but would make the contents too long to be one.
  *
  * Setext headings (`Title` underlined with `---`) are not collected: they'd
  * need the paragraph-level context this line scanner doesn't have, and a
@@ -67,11 +60,12 @@ export function inlineText(markdown: string): string {
  * written the other way simply gets no anchor -- it is equally absent from
  * the contents, so nothing links to an id that was never emitted.
  */
-export function collectHeadings(markdown: string): Heading[] {
+export function collectHeadings(markdown: string, depth: 3 | 4 = 3): Heading[] {
   const headings: Heading[] = [];
   const used = new Set<string>();
   let fence: string | null = null;
   let inTabs = false;
+  let fold: string | null = null;
   const lines = markdown.split("\n");
 
   lines.forEach((line, index) => {
@@ -101,12 +95,29 @@ export function collectHeadings(markdown: string): Heading[] {
       return;
     }
 
+    // The same for text that folds away, whose headings are its buttons.
+    if (fold !== null) {
+      if (closesFold(line, fold)) fold = null;
+      return;
+    }
+    const opened = foldOpenedBy(line);
+    if (opened !== null && lines.slice(index + 1).some((later) => closesFold(later, opened))) {
+      fold = opened;
+      return;
+    }
+
     const match = ATX_HEADING.exec(line);
     if (!match) return;
     const text = inlineText(match[2]);
     if (!text) return;
 
-    const base = slugifyHeading(text);
+    headings.push({ line: index + 1, level: match[1].length as 2 | 3 | 4, text, id: "" });
+  });
+
+  // h2 and h3 first: a link to one of them must not change because an h4 of
+  // the same name stands further up.
+  for (const heading of [...headings.filter((h) => h.level < 4), ...headings.filter((h) => h.level === 4)]) {
+    const base = slugifyHeading(heading.text);
     let id = base;
     // Two "Installation" headings must not fight over one id, and the
     // suffix has to be checked against ids already handed out rather than
@@ -114,11 +125,10 @@ export function collectHeadings(markdown: string): Heading[] {
     // called "Installation 2".
     for (let n = 2; used.has(id); n += 1) id = `${base}-${n}`;
     used.add(id);
+    heading.id = id;
+  }
 
-    headings.push({ line: index + 1, level: match[1].length as 2 | 3, text, id });
-  });
-
-  return headings;
+  return headings.filter((heading) => heading.level <= depth);
 }
 
 /** ATX h1 -- only ever matched against the FIRST content line, so a `#`

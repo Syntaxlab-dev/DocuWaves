@@ -35,6 +35,19 @@ Everything a quote can hold works inside a callout: lists, code, links,
 several paragraphs. Anywhere that does not know callouts it degrades to an
 ordinary quote starting with `[!WARNING]` — still readable.
 
+A box can have a title of its own, and it can fold: `-` right after the kind
+closes it, `+` leaves it open.
+
+```markdown
+> [!TIP]- For those who are in a hurry
+> Skip to the last step.
+```
+
+> [!TIP]- For those who are in a hurry
+> Skip to the last step.
+
+GitHub does not know titles and shows such a box as an ordinary quote.
+
 Use them sparingly. A page with a callout under every paragraph has taught
 its readers to skip callouts.
 
@@ -91,3 +104,39 @@ Marked lines are how a page says "this is the line that changed" without
 a paragraph around it. Neither the numbers nor the marking end up in what
 the copy button copies, and both are left out of a printout, where long
 lines wrap.
+
+## Added and removed lines
+
+`ins={…}` and `del={…}` mark lines as new or gone, in any language. Unlike a
+`diff` block, the code keeps its colours and no signs end up in the text.
+
+````markdown
+```python del={1} ins={2}
+retries = 1
+retries = 3
+```
+````
+
+```python del={1} ins={2}
+retries = 1
+retries = 3
+```
+
+## Terminal sessions
+
+In a `console` block, the copy button takes only the commands: not the
+prompt, and not what the terminal answered.
+
+````markdown
+```console
+$ docker compose pull
+[+] Pulling 12/12
+$ docker compose up -d
+```
+````
+
+```console
+$ docker compose pull
+[+] Pulling 12/12
+$ docker compose up -d
+```

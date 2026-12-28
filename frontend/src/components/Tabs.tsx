@@ -1,5 +1,5 @@
-import { Children, isValidElement, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { activeTabIndex, chooseTab, useTabPreferences } from "@/lib/tabs";
+import { Children, isValidElement, useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { activeTabIndex, chooseTab, tabFromHash, useTabPreferences } from "@/lib/tabs";
 
 /**
  * A tab group from `<!-- tabs -->` in a page (see lib/tabs.ts).
@@ -16,6 +16,20 @@ export function Tabs({ labels, children }: { labels: string[]; children: ReactNo
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   // remark-rehype puts "\n" text between block elements; only the panels count.
   const panels = Children.toArray(children).filter(isValidElement);
+
+  const names = labels.join("\n");
+  useEffect(() => {
+    function openFromAddress() {
+      const list = names.split("\n");
+      const index = tabFromHash(list, window.location.hash);
+      if (index === -1) return;
+      chooseTab(list[index]);
+      buttons.current[index]?.scrollIntoView({ block: "center" });
+    }
+    openFromAddress();
+    window.addEventListener("hashchange", openFromAddress);
+    return () => window.removeEventListener("hashchange", openFromAddress);
+  }, [names]);
 
   function select(index: number, focus = false) {
     const button = buttons.current[index];
