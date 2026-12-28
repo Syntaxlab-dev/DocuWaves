@@ -21,10 +21,11 @@ mechanisms:
 - Postgres: to_tsvector('simple', title || ' ' || content) computed live
   in the query (no materialized tsvector column/trigger -- simpler, and
   fast enough at the row counts a self-hosted docs tool actually holds)
-  matched against to_tsquery('simple', %s) built by _pg_prefix_query() from
+  matched against to_tsquery('simple', %s) built from
   word characters only (so user input can't carry tsquery syntax), passed
   as a parameterized value. Both backends match terms as PREFIXES, so a
-  half-typed word finds the page (see _fts5_query).
+  half-typed word finds the page (see search_query.py,
+  which also reads the phrases and commands somebody may type).
 'simple' text search config on the Postgres side deliberately skips
 English-specific stemming, matching FTS5's own non-stemming default --
 keeps search behavior close to identical between the two backends.
@@ -49,12 +50,12 @@ functions reduces to exactly the query it ran before.
 """
 
 import json
-import re
 import threading
 import hashlib
 from datetime import datetime, timezone
 
 from app.services import (
+    anchors,
     categories_store,
     content_files,
     content_sync,
@@ -66,6 +67,7 @@ from app.services import (
     scheduled_publish,
     projects_store,
     prose,
+    search_query,
     site_languages,
     snippets,
     webhooks,
@@ -728,11 +730,11 @@ def set_review(page_id: int, reviewed_by: str, author: str) -> dict | None:
 
 def set_meta(page_id: int, meta: dict, author: str) -> dict | None:
     """Replaces a page's optional properties (description, image, noindex,
-    aliases). Per language, like the text they describe. Every other key in
+    aliases, tags). Per language, like the text they describe. Every other key in
     the frontmatter stays.
 
-    In a project that needs approval, the two that readers get to see as
-    text or picture are refused on a live page: they would be a way to
+    In a project that needs approval, the ones readers get to see are
+    refused on a live page: they would be a way to
     publish words nobody approved."""
     current = get_page(page_id)
     if current is None:
@@ -746,7 +748,7 @@ def set_meta(page_id: int, meta: dict, author: str) -> dict | None:
     if wanted.get("aliases"):
         wanted["aliases"] = [a for a in wanted["aliases"] if a != current["slug"]]
     if review_required(project) and current["published"]:
-        if any(wanted.get(key) != current["meta"].get(key) for key in ("description", "image")):
+        if any(wanted.get(key) != current["meta"].get(key) for key in ("description", "image", "tags")):
             raise ReviewRequiredError()
     path = content_files.page_path(
         project["slug"], category["slug"], current["slug"], current["language"], current["version"]
@@ -1060,29 +1062,6 @@ def restore_page(page_id: int, sha: str, author: str) -> dict | None:
     return get_page_by_slug(current["project_id"], current["slug"], current["language"], current["version"])
 
 
-def _fts5_query(raw: str) -> str | None:
-    terms = [t.replace('"', '') for t in raw.strip().split() if t.strip()]
-    terms = [t for t in terms if t]
-    if not terms:
-        return None
-    # `"term"*` is FTS5's prefix query: "instal" finds "installation". Search
-    # runs as the reader types (the quick search), and nobody types a whole
-    # word before looking -- with exact tokens only, every half-typed query
-    # found nothing. A single character stays exact: as a prefix it would
-    # match nearly every page.
-    return " OR ".join(f'"{t}"*' if len(t) >= 2 else f'"{t}"' for t in terms)
-
-
-def _pg_prefix_query(raw: str) -> str | None:
-    """The Postgres side of the same idea: `term:*` is a prefix match in a
-    tsquery. Built from word characters only, so nothing a reader types can
-    be tsquery syntax; terms are AND'ed, as plainto_tsquery did before."""
-    terms = re.findall(r"\w+", raw.lower())
-    if not terms:
-        return None
-    return " & ".join(f"{t}:*" if len(t) >= 2 else t for t in terms)
-
-
 # Language filter for search, shared by both backends' queries below (only
 # the placeholder and the boolean literal differ).
 #
@@ -1153,6 +1132,11 @@ def _default_version_pairs() -> list[tuple[int, str]]:
     return [(row[0], content_versions.default_version(row[1])) for row in rows]
 
 
+#: How many candidates the rules of search_query.Query.matches() are checked
+#: on. Past this a page is so far down the ranking that nobody gets there.
+_MAX_CANDIDATES = 1000
+
+
 def search(
     query: str,
     limit: int = 20,
@@ -1160,6 +1144,8 @@ def search(
     project_id: int | None = None,
     version: str | None = None,
     include_private: bool = False,
+    offset: int = 0,
+    plain: bool = False,
 ) -> list[dict]:
     """Published pages only, in ONE language (see _LANGUAGE_FILTER) and in
     ONE version per project (see _version_filter): the version being read
@@ -1175,15 +1161,23 @@ def search(
     dimension changes is WHICH rows are eligible, which is a plain WHERE on
     `pages` alongside the published filter -- no second index, and no
     stemming configuration to get wrong per language (both backends already
-    search unstemmed, see this module's docstring)."""
-    query = query.strip()
+    search unstemmed, see this module's docstring).
+
+    Phrases, `-word`, `title:`, `tag:` and `code:` are services/search_query.py's;
+    `plain` switches them off."""
+    parsed = search_query.parse(query, plain)
     # Private projects (services/visibility.py) only when the caller says so
     # -- the default is the safe one, so a new caller that forgets the flag
     # misses results rather than leaking them.
     private_filter = "" if include_private else "AND pr.private = 0"
-    if not query:
-        return []
     priority = _priority(language)
+    if not parsed.needles:
+        if not parsed.tags:
+            return []
+        # Only a tag: every page has the same claim, so by title.
+        rows = sorted(search_pool(language, project_id, version, include_private), key=lambda r: r[1].casefold())
+        rows = [r for r in rows if parsed.matches(r[1], r[3] or "", r[12])]
+        return [_result(r, priority, []) for r in rows[offset : offset + limit]]
     # The two rank CASEs in the filter take the priority list once each, in
     # the order they appear in the SQL text (t's, then p's).
     language_params = (*priority, *priority)
@@ -1192,11 +1186,16 @@ def search(
     if not pairs:
         return []  # no projects at all -- nothing could match anyway
     version_params = tuple(value for pair in pairs for value in pair)
+    candidates = _MAX_CANDIDATES if parsed.filtered else limit + offset
 
     if db.is_postgres():
+        pg_query = search_query.tsquery(parsed)
+        if pg_query is None:
+            return []
+        # A word in the title says what the page is ABOUT, so it weighs more
+        # than one in the text (ts_rank: A = 1.0, D = 0.1).
         sql = f"""
-            SELECT p.id, p.title, p.slug, p.markdown_content, pr.name, pr.slug, c.name, c.slug,
-                   p.language, pr.name_i18n, c.name_i18n, p.version
+            SELECT {_SEARCH_COLUMNS}
             FROM pages p
             JOIN projects pr ON pr.id = p.project_id
             JOIN categories c ON c.id = p.category_id
@@ -1204,21 +1203,21 @@ def search(
               AND to_tsvector('simple', p.title || ' ' || p.markdown_content) @@ to_tsquery('simple', %s)
               {_language_filter(priority, "%s", "TRUE")}
 {_version_filter(pairs, "%s")}
-            ORDER BY ts_rank(to_tsvector('simple', p.title || ' ' || p.markdown_content), to_tsquery('simple', %s)) DESC
+            ORDER BY ts_rank(
+                setweight(to_tsvector('simple', p.title), 'A') || to_tsvector('simple', p.markdown_content),
+                to_tsquery('simple', %s)
+            ) DESC, p.id
             LIMIT %s
         """
-        pg_query = _pg_prefix_query(query)
-        if pg_query is None:
-            return []
         with db.get_connection() as conn:
-            rows = conn.execute(sql, (pg_query, *language_params, *version_params, pg_query, limit)).fetchall()
+            rows = conn.execute(sql, (pg_query, *language_params, *version_params, pg_query, candidates)).fetchall()
     else:
-        fts_query = _fts5_query(query)
+        fts_query = search_query.fts5(parsed)
         if fts_query is None:
             return []
+        # The same weight for the title here: bm25() takes one per column.
         sql = f"""
-            SELECT p.id, p.title, p.slug, p.markdown_content, pr.name, pr.slug, c.name, c.slug,
-                   p.language, pr.name_i18n, c.name_i18n, p.version
+            SELECT {_SEARCH_COLUMNS}
             FROM pages_fts
             JOIN pages p ON p.id = pages_fts.rowid
             JOIN projects pr ON pr.id = p.project_id
@@ -1226,20 +1225,70 @@ def search(
             WHERE pages_fts MATCH ? AND p.published = 1 {private_filter}
               {_language_filter(priority, "?", "1")}
 {_version_filter(pairs, "?")}
-            ORDER BY bm25(pages_fts)
+            ORDER BY bm25(pages_fts, 10.0, 1.0), p.id
             LIMIT ?
         """
         with db.get_connection() as conn:
-            rows = conn.execute(sql, (fts_query, *language_params, *version_params, limit)).fetchall()
+            rows = conn.execute(sql, (fts_query, *language_params, *version_params, candidates)).fetchall()
 
+    if parsed.filtered:
+        rows = [r for r in rows if parsed.matches(r[1], r[3] or "", r[12])]
     # The words to build each snippet around, worked out once for the whole
     # result set rather than per row.
-    terms = prose.terms_of(query)
-    return [_result(r, priority, terms) for r in rows]
+    terms = parsed.highlight()
+    return [_result(r, priority, terms) for r in rows[offset : offset + limit]]
+
+
+def pages_as_results(page_ids: list[int], language: str | None, terms: list[str], include_private: bool) -> list[dict]:
+    """These pages in the shape of search hits, in this order (the pinned
+    ones of services/site_search.py). A private or unpublished one is left
+    out by the same rule as in search()."""
+    placeholder, true_literal = ("%s", "TRUE") if db.is_postgres() else ("?", "1")
+    private_filter = "" if include_private else "AND pr.private = 0"
+    found = {}
+    with db.get_connection() as conn:
+        for page_id in page_ids:
+            row = conn.execute(
+                f"SELECT {_SEARCH_COLUMNS} FROM pages p JOIN projects pr ON pr.id = p.project_id "
+                f"JOIN categories c ON c.id = p.category_id "
+                f"WHERE p.id = {placeholder} AND p.published = {true_literal} {private_filter}",
+                (page_id,),
+            ).fetchone()
+            if row is not None:
+                found[page_id] = _result(row, _priority(language), terms)
+    return [found[i] for i in page_ids if i in found]
+
+
+def _best_section(markdown: str, title: str, terms: list[str]) -> tuple[str, str, str]:
+    """(anchor, heading, text) of the section that says most of the words, so
+    a hit can lead there. Empty strings when that is the top of the page:
+    the opening says as much, or the title already names it all."""
+    if not terms or all(term in title.lower() for term in terms):
+        return "", "", ""
+    lines = markdown.split("\n")
+    marks = anchors.anchors(markdown)
+    if not marks:
+        return "", "", ""
+
+    def score(text: str) -> int:
+        lowered = text.lower()
+        return sum(1 for term in terms if term in lowered)
+
+    best, best_score = ("", "", ""), score("\n".join(lines[: marks[0][0]]))
+    for index, (line, anchor, heading) in enumerate(marks):
+        end = marks[index + 1][0] if index + 1 < len(marks) else len(lines)
+        text = "\n".join(lines[line:end])
+        # A word in the heading breaks a tie against a mention further up.
+        points = score(text) + (0.5 if score(heading) else 0)
+        if points > best_score:
+            best, best_score = (anchor, heading, text), points
+    return best
 
 
 def _result(r, priority: list[str], terms) -> dict:
     """One search hit from a row of _SEARCH_COLUMNS."""
+    body = snippets.resolve(r[3] or "", r[5], r[11], r[8])
+    anchor, section, section_text = _best_section(body, r[1], terms)
     return {
         "page_id": r[0],
         "title": r[1],
@@ -1249,7 +1298,10 @@ def _result(r, priority: list[str], terms) -> dict:
         # which for a documentation page is its opening sentence --
         # the same text for every hit in that page, and no evidence
         # of why it matched.
-        "snippet": prose.snippet(prose.to_prose(snippets.resolve(r[3] or "", r[5], r[11], r[8])), terms),
+        "snippet": prose.snippet(prose.to_prose(section_text or body), terms),
+        # The section of that window, for a link straight to it.
+        "anchor": anchor,
+        "section": section,
         # The project/category names come out of the same rows the
         # tiles and the sidebar use, so a hit is labelled with the
         # names the reader has been seeing, not the default
@@ -1269,7 +1321,7 @@ def _result(r, priority: list[str], terms) -> dict:
 # The columns every search query selects, in the order _result reads them.
 _SEARCH_COLUMNS = (
     "p.id, p.title, p.slug, p.markdown_content, pr.name, pr.slug, c.name, c.slug, "
-    "p.language, pr.name_i18n, c.name_i18n, p.version"
+    "p.language, pr.name_i18n, c.name_i18n, p.version, p.meta"
 )
 
 
@@ -1307,4 +1359,4 @@ def search_pool(
 def result_row(row: tuple, language: str | None, query: str) -> dict:
     """A row from search_pool() as a search hit, its snippet built around
     `query`'s words when they occur in it."""
-    return _result(row, _priority(language), prose.terms_of(query))
+    return _result(row, _priority(language), search_query.parse(query).highlight())

@@ -41,9 +41,9 @@ from app.services import (
     site_branding,
     site_languages,
     changelog,
-    search_gaps,
-    search_suggest,
-    semantic_search,
+    page_relations,
+    search_stats,
+    site_search,
     snippets,
     visibility,
 )
@@ -552,6 +552,7 @@ def public_search(
         description="Count this search for the gaps radar when it finds nothing. Sent by the results page only, "
         "never by search-as-you-type (services/search_gaps.py).",
     ),
+    offset: int = Query(default=0, ge=0, le=500, description="Skip this many hits, to load more of them."),
 ):
     _allow_widget(request, response)
     project_id: int | None = None
@@ -565,42 +566,81 @@ def public_search(
         # silently widening back out to a global search: the reader asked
         # for one project's docs.
         if row is None:
-            return {"results": [], "corrected": None}
+            return {"results": [], "corrected": None, "terms": [], "more": False}
         project_id = row["id"]
         private_scope = bool(row.get("private"))
         resolved = _version(project, version)
     language = _language(lang)
     include_private = visibility.signed_in(request)
-    results = pages_store.search(
-        q, language=language, project_id=project_id, version=resolved, include_private=include_private
+    return site_search.run(
+        q, language, project_id, resolved, include_private, offset=offset, finished=record,
+        # Not for a signed-in account or a private project -- see
+        # services/search_gaps.py.
+        count_for=None if include_private or private_scope else (project or "", _client_key(request)),
     )
 
-    def with_meaning(hits: list[dict]) -> list[dict]:
-        # Pages about the question that do not use its words (off unless
-        # configured, see services/semantic_search.py). Not for search as
-        # you type: an embedding request per keystroke is a cost nobody
-        # asked for, and the results page is where a reader reads.
-        if not record:
-            return hits
-        return semantic_search.merge(hits, q, language, project_id, resolved, include_private)
 
-    # A misspelled word matches nothing (see services/search_suggest.py).
-    # When the query has one, the corrected query runs instead -- it can
-    # only find more, never less -- and the response says what was searched,
-    # so the page can say so too.
-    corrected = search_suggest.correct(q)
-    if corrected:
-        fixed = pages_store.search(
-            corrected, language=language, project_id=project_id, version=resolved, include_private=include_private
-        )
-        if fixed:
-            return {"results": with_meaning(fixed), "corrected": corrected}
-    results = with_meaning(results)
-    # Found nothing even with the correction (or by meaning): a gap. Not for
-    # a signed-in account or a private project -- see services/search_gaps.py.
-    if record and not results and not include_private and not private_scope:
-        search_gaps.record(q, language, project or "", _client_key(request))
-    return {"results": results, "corrected": None}
+class SearchPickedIn(BaseModel):
+    q: str = Field(min_length=1, max_length=200)
+    project: str = Field(default="", max_length=200)
+    language: str = Field(default="", max_length=20)
+
+
+@router.post(
+    "/search/picked",
+    summary="Count a search that led to a page",
+    description="Sent when a reader opens a hit of the search-as-you-type box, which is not counted while typing: "
+    "the words that worked, never who typed them or what was opened (services/search_stats.py).",
+)
+def public_search_picked(body: SearchPickedIn, request: Request):
+    row = projects_store.get_project_by_slug(body.project) if body.project else None
+    if visibility.signed_in(request) or (body.project and (row is None or row.get("private"))):
+        return {"counted": False}
+    return {"counted": search_stats.record(body.q, _language(body.language or None), body.project, _client_key(request))}
+
+
+@router.get("/search/popular", summary="What others searched for lately, to offer before somebody types")
+def public_popular_searches(lang: str | None = _LANG_QUERY):
+    return {"queries": search_stats.popular(_language(lang))}
+
+
+@router.get(
+    "/index",
+    summary="Every page a reader can open, from A to Z, with its tags",
+    description="Default version of each project, the reader's language, published pages only. `project` narrows "
+    "it to one project (`version` to one of its versions).",
+)
+def public_index(
+    request: Request,
+    lang: str | None = _LANG_QUERY,
+    project: str | None = Query(default=None, max_length=200),
+    version: str | None = _VERSION_QUERY,
+):
+    project_id = resolved = None
+    if project:
+        row = projects_store.get_project_by_slug(project)
+        if not visibility.can_see(row, request):
+            raise HTTPException(status_code=404, detail="Project not found.")
+        project_id, resolved = row["id"], _version(project, version)
+    return {"pages": page_relations.index(_language(lang), project_id, resolved, visibility.signed_in(request))}
+
+
+@router.get(
+    "/projects/{project_slug}/pages/{page_slug}/related",
+    summary="Pages about the same thing, and pages that link here",
+    description="From tags, links and titles (services/page_relations.py). A private project's pages only for "
+    "a signed-in reader.",
+)
+def public_related(
+    project_slug: str, page_slug: str, request: Request, lang: str | None = _LANG_QUERY,
+    version: str | None = _VERSION_QUERY,
+):
+    project = projects_store.get_project_by_slug(project_slug)
+    if not visibility.can_see(project, request):
+        raise HTTPException(status_code=404, detail="Project not found.")
+    return page_relations.of_page(
+        project, page_slug, _language(lang), _version(project_slug, version) or "", visibility.signed_in(request)
+    )
 
 
 @router.get(

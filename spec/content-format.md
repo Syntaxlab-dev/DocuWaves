@@ -34,6 +34,7 @@ All paths below are relative to it.
 _site.yml                          site settings (optional)
 _site/                             files the site settings point at
 _redirects.yml                     old addresses of the whole site (section 8.2)
+_search.yml                        synonyms and pinned search results (section 5.4)
 <project>/
   _project.yml                     marks the directory as a project
   _versions.yml                    only for a versioned project (section 7)
@@ -192,6 +193,29 @@ Categories are checked in slug order, and a parent that was dropped counts
 as empty for the checks that follow. That makes the result the same on
 every read.
 
+### 5.4 `_search.yml`
+
+What a search on this content should know. It sits directly in `content/`:
+
+```yaml
+synonyms:
+  - [password, passphrase]
+pins:
+  backup: /p/guide/pages/backups
+  prices:
+    - /p/shop/pages/pricing
+    - /p/shop/pages/discounts
+```
+
+- `synonyms` is a list of groups. Each is a list of at least two words that
+  mean the same.
+- `pins` maps what somebody searches for to the page, or up to three pages,
+  that come first. Each is an address of the form
+  `/p/<project>/pages/<page>` or `/p/<project>/<version>/pages/<page>`.
+
+A reader without a search MAY ignore the file. One that uses it drops an
+entry of any other shape and reports `field-invalid`.
+
 ## 6. Pages
 
 A page file is optional YAML frontmatter between two lines of `---`,
@@ -220,10 +244,11 @@ Install it like this.
 | `image` | string | `""` | A picture for link previews, as a path relative to the page file (section 6.2) |
 | `noindex` | boolean | `false` | `true` asks search engines to leave the page out. It stays readable |
 | `aliases` | list of strings | `[]` | Further slugs that lead to this page (section 8.1). At most 20 |
+| `tags` | list of strings | `[]` | Topics, across categories. Two that differ only in case are one. At most 20, of 40 characters |
 | `slug` | string | — | Docs-as-code only |
 | `draft` | boolean | `false` | Docs-as-code only |
 
-The last four before `slug` are per language, like the title. A writer MUST
+The last five before `slug` are per language, like the title. A writer MUST
 keep a frontmatter key it does not know when it rewrites a page file.
 
 ### 6.1 The body
@@ -362,6 +387,7 @@ shape is described in [conformance/README.md](conformance/README.md).
   1.0 report it as `unknown-key` or ignore it as reserved, and keep working.
 - A change to what an existing file means is a **major** version (2.0).
 
-Version 1.1 adds the page fields `description`, `image`, `noindex` and
-`aliases`, and the site-wide `_redirects.yml`. It describes the format
+Version 1.1 adds the page fields `description`, `image`, `noindex`,
+`aliases` and `tags`, and the site-wide files `_redirects.yml` and
+`_search.yml`. It describes the format
 DocuWaves 3.0 reads and writes. Version 1.0 was DocuWaves 2.3.

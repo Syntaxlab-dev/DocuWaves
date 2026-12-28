@@ -107,7 +107,8 @@ class TestWhatCounts:
         c = client(app)
         for i in range(40):
             search(c, f"wort{chr(97 + i % 26)}{chr(97 + i // 26)}")
-        assert len(gaps()) == 30
+        # Counted, not listed: near-identical words share a line.
+        assert sum(gaps().values()) == 30
 
 
 class TestStorage:

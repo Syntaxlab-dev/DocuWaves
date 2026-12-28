@@ -66,14 +66,14 @@ class TestHeadingIds:
 
 class TestTargets:
     def test_finds_links_and_images(self):
-        found = link_check._targets("See [docs](/p/x/pages/y) and ![shot](../assets/a.png).")
+        found = link_check.targets("See [docs](/p/x/pages/y) and ![shot](../assets/a.png).")
         assert found == ["/p/x/pages/y", "../assets/a.png"]
 
     def test_ignores_a_url_inside_a_code_sample(self):
-        assert link_check._targets("```\n[x](/p/gone)\n```") == []
+        assert link_check.targets("```\n[x](/p/gone)\n```") == []
 
     def test_tolerates_a_link_title(self):
-        assert link_check._targets('[x](/p/a/pages/b "A title")') == ["/p/a/pages/b"]
+        assert link_check.targets('[x](/p/a/pages/b "A title")') == ["/p/a/pages/b"]
 
     def test_tolerates_angle_brackets(self):
-        assert link_check._targets("[x](</p/a/pages/b>)") == ["/p/a/pages/b"]
+        assert link_check.targets("[x](</p/a/pages/b>)") == ["/p/a/pages/b"]

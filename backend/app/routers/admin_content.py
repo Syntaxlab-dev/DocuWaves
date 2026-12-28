@@ -58,6 +58,8 @@ from app.services import (
     repo_exposure,
     review_due,
     search_gaps,
+    search_settings,
+    search_stats,
     pages_store,
     preview_links_store,
     projects_store,
@@ -346,6 +348,55 @@ def admin_write_redirects(body: RedirectsIn, request: Request):
     except git_content_repo.GitContentError as exc:
         raise _git_error_response(exc) from exc
     return admin_read_redirects()
+
+
+class PinIn(BaseModel):
+    query: str = Field(max_length=200)
+    pages: list[str] = Field(max_length=search_settings.MAX_PINNED_PAGES)
+
+
+class SearchSettingsIn(BaseModel):
+    synonyms: list[list[str]] = Field(max_length=search_settings.MAX_GROUPS)
+    pins: list[PinIn] = Field(max_length=search_settings.MAX_PINS)
+
+
+@router.get("/search-settings", summary="Synonyms and pinned results of the search")
+def admin_read_search_settings():
+    return search_settings.read()
+
+
+@router.put(
+    "/search-settings",
+    summary="Replace the synonyms and pinned results",
+    description="`synonyms`: groups of words that mean the same. `pins`: for exactly these words, these pages "
+    "(`/p/guide/pages/backups`) come first. 400 names the first entry that is wrong.",
+)
+def admin_write_search_settings(body: SearchSettingsIn, request: Request):
+    _require_content_repo()
+    try:
+        path = search_settings.write(body.synonyms, [(p.query, p.pages) for p in body.pins])
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    try:
+        git_content_repo.commit_and_push([path], "Update search settings", _author(request))
+    except git_content_repo.GitContentError as exc:
+        raise _git_error_response(exc) from exc
+    return search_settings.read()
+
+
+@router.get(
+    "/search-stats",
+    summary="What readers searched for and found",
+    description="The words, the language and project, how often in the last year; never who searched "
+    "(services/search_stats.py). `enabled` false when SEARCH_GAPS=off.",
+)
+def admin_search_stats(limit: int = 50):
+    return {"enabled": search_gaps.is_enabled(), "searches": search_stats.top(limit), "months": search_stats.months()}
+
+
+@router.delete("/search-stats", summary="Clear the search statistics")
+def admin_clear_search_stats():
+    return {"cleared": search_stats.clear()}
 
 
 class SnippetIn(BaseModel):
@@ -1175,6 +1226,7 @@ class PageMetaIn(BaseModel):
     image: str = Field(default="", max_length=500)
     noindex: bool = False
     aliases: list[str] = Field(default_factory=list, max_length=content_files.MAX_ALIASES)
+    tags: list[str] = Field(default_factory=list, max_length=content_files.MAX_TAGS)
 
 
 @router.put(

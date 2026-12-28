@@ -35,9 +35,10 @@ MAX_REDIRECT_HOPS = 5  # 8
 
 PROJECT_KEYS = {"name", "description", "icon", "color", "image", "order", "visibility", "review", "review_every", "source"}
 CATEGORY_KEYS = {"name", "icon", "image", "order", "parent"}
+PIN_RE = re.compile(r"^/p/[^/\s#?]+(?:/[^/\s#?]+)?/pages/[^/\s#?]+$")  # 5.4
 PAGE_KEYS = {
     "title", "order", "published", "reviewed_by", "reviewed_at", "slug", "draft",
-    "description", "image", "noindex", "aliases",
+    "description", "image", "noindex", "aliases", "tags",
 }
 VERSIONS_KEYS = {"current_label", "default", "versions"}
 VERSION_ENTRY_KEYS = {"id", "label", "released"}
@@ -186,6 +187,7 @@ class Reader:
     def read(self) -> dict:
         languages = self.languages()
         self.site_redirects()
+        self.search_settings()
         default_language = languages[0] if languages else ""
         projects = []
         for directory in sorted(p for p in self.root.iterdir() if p.is_dir()):
@@ -375,6 +377,12 @@ class Reader:
             or any(isinstance(a, bool) or not isinstance(a, str | int) or not str(a).strip() for a in aliases)
         ):
             self.report("field-invalid", path, "aliases")
+        tags = data.get("tags")
+        if tags is not None and (
+            not isinstance(tags, list)
+            or any(isinstance(t, bool) or not isinstance(t, str | int | float) or not str(t).strip() for t in tags)
+        ):
+            self.report("field-invalid", path, "tags")
         return {
             "version": version,
             "category": category,
@@ -396,6 +404,27 @@ class Reader:
         return {}
 
     # ---- 8. redirects ----
+
+    def search_settings(self) -> None:
+        """5.4. Not in the model either."""
+        path = self.root / "_search.yml"
+        if not path.is_file():
+            return
+        data = self.load_yaml(path)
+        self.unknown_keys(data, {"synonyms", "pins"}, path)
+        groups = data.get("synonyms")
+        if groups is not None and not isinstance(groups, list):
+            self.report("field-invalid", path, "synonyms")
+        for group in groups if isinstance(groups, list) else []:
+            if not isinstance(group, list) or len(group) < 2:
+                self.report("field-invalid", path, f"synonyms: {group!r}")
+        pins = data.get("pins")
+        if pins is not None and not isinstance(pins, dict):
+            self.report("field-invalid", path, "pins")
+        for words, pages in (pins.items() if isinstance(pins, dict) else ()):
+            pages = pages if isinstance(pages, list) else [pages]
+            if not pages or any(not isinstance(p, str) or not PIN_RE.match(p) for p in pages):
+                self.report("field-invalid", path, f"pins: {words!r}")
 
     def site_redirects(self) -> None:
         """8.2. Not in the model: nothing in the tree depends on them."""

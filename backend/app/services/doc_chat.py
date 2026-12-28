@@ -181,7 +181,7 @@ def find_sources(
     # model would then honestly say the docs don't cover it. Same correction
     # as the search box (services/search_suggest.py).
     corrected = search_suggest.correct(question)
-    hits = (pages_store.search(corrected, **scope) if corrected else []) or pages_store.search(question, **scope)
+    hits = (pages_store.search(corrected, plain=True, **scope) if corrected else []) or pages_store.search(question, plain=True, **scope)
     # A question is phrased the way people talk, not the way the page is
     # written -- exactly where finding pages by meaning helps most (off
     # unless configured, services/semantic_search.py).

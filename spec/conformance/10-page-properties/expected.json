@@ -49,6 +49,10 @@
     },
     {
       "code": "field-invalid",
+      "path": "_search.yml"
+    },
+    {
+      "code": "field-invalid",
       "path": "guide/start/wrong.md"
     }
   ]

@@ -127,3 +127,32 @@ def terms(project_slug: str, version: str, language: str) -> list[dict]:
     """[{term, definition}], the site's and the project's, sorted by term."""
     merged = {**_entries("", "", language), **_entries(project_slug, version, language)}
     return [{"term": t, "definition": d} for t, d in sorted(merged.items(), key=lambda item: item[0].casefold())]
+
+
+def _public_files() -> list[Path]:
+    """The site's glossary and those of the public projects, in the version a
+    search starts in."""
+    from app.services import content_versions, projects_store
+
+    scopes = [("", "")] + [
+        (p["slug"], content_versions.default_version(p["slug"]))
+        for p in projects_store.list_projects()
+        if not p.get("private")
+    ]
+    return [path for path in (_path(*scope) for scope in scopes) if path.is_file()]
+
+
+def fingerprint() -> tuple:
+    """Changes when one of _public_files() does."""
+    return tuple((str(path), path.stat().st_mtime_ns) for path in _public_files())
+
+
+def public_words() -> list[str]:
+    """Every term anybody may see, for the typo correction of the search."""
+    words: list[str] = []
+    for path in _public_files():
+        try:
+            words += [str(term) for term in _parse(path.read_text(encoding="utf-8"))]
+        except (OSError, UnicodeDecodeError, InvalidGlossary):
+            continue
+    return words
