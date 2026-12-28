@@ -1,11 +1,26 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { Pin } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, type Project, type SearchResult, type VersionInfo } from "@/lib/api";
 import { FallbackBadge } from "@/components/FallbackBadge";
 import { useI18n } from "@/lib/i18n";
 import { languageName, useContentLang } from "@/lib/lang";
 import { useDocumentTitle } from "@/lib/site";
+import { Button } from "@/components/ui/button";
+import { formatIsoDate } from "@/lib/dates";
+import { rememberSearch } from "@/lib/recentSearches";
 import { Highlighted, searchResultPath, termsOf } from "@/lib/search";
+
+/** The server's site_search.PAGE_SIZE. */
+const PAGE_SIZE = 20;
+
+const HELP = [
+  ["search.helpPhrase", "search.helpPhraseText"],
+  ["search.helpNot", "search.helpNotText"],
+  ["search.helpTitle", "search.helpTitleText"],
+  ["search.helpTag", "search.helpTagText"],
+  ["search.helpCode", "search.helpCodeText"],
+] as const;
 
 export function SearchResults() {
   const [params, setParams] = useSearchParams();
@@ -29,7 +44,13 @@ export function SearchResults() {
   const [corrected, setCorrected] = useState<string | null>(null);
   // Highlight what was actually found, which is the corrected words when
   // there was a typo -- the typo itself appears nowhere in the results.
-  const terms = useMemo(() => termsOf(corrected ?? q), [corrected, q]);
+  const [found, setFound] = useState<string[] | null>(null);
+  const terms = useMemo(() => found ?? termsOf(corrected ?? q), [found, corrected, q]);
+  const [more, setMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  // How far down the ranking we are, which is not how many are shown: a
+  // pinned page is shown on top of the ranking.
+  const [offset, setOffset] = useState(0);
 
   useDocumentTitle(t("search.title"));
 
@@ -45,10 +66,23 @@ export function SearchResults() {
     setCorrected(null);
     // record: this page is a finished search, so one that finds nothing is
     // worth counting for the gaps radar (unlike search-as-you-type).
-    api.search(q, lang, project || undefined, version || undefined, true).then((r) => {
-      setResults(r.results);
-      setCorrected(r.corrected ?? null);
-    });
+    setMore(false);
+    let current = true;
+    rememberSearch(q);
+    api
+      .search(q, lang, project || undefined, version || undefined, true)
+      .then((r) => {
+        if (!current) return;
+        setResults(r.results);
+        setCorrected(r.corrected ?? null);
+        setFound(r.terms ?? null);
+        setMore(r.more ?? false);
+        setOffset(PAGE_SIZE);
+      })
+      .catch(() => current && setResults([]));
+    return () => {
+      current = false;
+    };
   }, [q, lang, project, version]);
 
   useEffect(() => {
@@ -65,6 +99,21 @@ export function SearchResults() {
       .then((r) => setVersions(r.versions))
       .catch(() => setVersions(null));
   }, [project, lang]);
+
+  async function loadMore() {
+    setLoadingMore(true);
+    try {
+      // The words that were searched, so a correction is not made twice.
+      const r = await api.search(corrected ?? q, lang, project || undefined, version || undefined, false, offset);
+      setResults((all) => [...(all ?? []), ...r.results.filter((hit) => !all?.some((h) => h.page_id === hit.page_id))]);
+      setMore(r.more ?? false);
+      setOffset(offset + PAGE_SIZE);
+    } catch {
+      setMore(false);
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   /** Changes one filter in the address, so a filtered search is a link. */
   function setFilter(changes: { project?: string; version?: string }) {
@@ -177,10 +226,18 @@ export function SearchResults() {
           >
             <div className="text-sm text-[var(--muted)]">
               {r.project_name} › {r.category_name}
+              {r.section && ` › ${r.section}`}
+              {r.last_updated && <time dateTime={r.last_updated}> · {formatIsoDate(r.last_updated, uiLang)}</time>}
             </div>
             <div className="mt-0.5 flex items-center text-lg font-semibold">
               {r.title}
               {r.fallback && <FallbackBadge language={r.language} />}
+              {r.pinned && (
+                <span className="ml-2 text-[var(--accent)]" title={t("search.pinned")}>
+                  <Pin className="h-4 w-4" aria-hidden="true" />
+                  <span className="sr-only">{t("search.pinned")}</span>
+                </span>
+              )}
               {/* Found by what it is about rather than by the reader's
                   words: say so, or the result looks like a mistake. */}
               {r.match === "meaning" && (
@@ -198,6 +255,22 @@ export function SearchResults() {
           </Link>
         ))}
       </div>
+      {more && (
+        <Button variant="outline" className="mt-6" disabled={loadingMore} onClick={() => void loadMore()}>
+          {t("search.more")}
+        </Button>
+      )}
+      <details className="mt-10 text-sm text-[var(--muted)]">
+        <summary className="cursor-pointer">{t("search.help")}</summary>
+        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
+          {HELP.map(([example, text]) => (
+            <Fragment key={example}>
+              <dt className="font-mono">{t(example)}</dt>
+              <dd>{t(text)}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      </details>
     </div>
   );
 }

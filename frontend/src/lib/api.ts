@@ -156,6 +156,42 @@ export interface PageMeta {
   image?: string;
   noindex?: boolean;
   aliases?: string[];
+  tags?: string[];
+}
+
+/** Words the search is told about (backend services/search_settings.py). */
+export interface SearchPin {
+  query: string;
+  /** `/p/guide/pages/backups` */
+  pages: string[];
+}
+export interface SearchSettings {
+  /** Groups of words that mean the same. */
+  synonyms: string[][];
+  pins: SearchPin[];
+}
+
+export interface SearchStats {
+  enabled: boolean;
+  searches: { query: string; language: string; project_slug: string; hits: number; last_month: string }[];
+  /** `2026-12`, oldest first. */
+  months: { month: string; hits: number }[];
+}
+
+/** A page as something to link to. */
+export interface PageRef {
+  title: string;
+  page_slug: string;
+  project_name: string;
+  project_slug: string;
+  category_name: string;
+  category_slug: string;
+  language: string;
+  fallback: boolean;
+  version: string;
+}
+export interface IndexEntry extends PageRef {
+  tags: string[];
 }
 
 /** One of the site's own redirects: an old address, and where it leads. */
@@ -225,6 +261,8 @@ export interface SearchGap {
   /** YYYY-MM-DD */
   first_seen: string;
   last_seen: string;
+  /** The same thing typed differently, counted in `hits`. */
+  also?: string[];
 }
 
 export type ReviewStatus = "" | "pending" | "changes_requested";
@@ -424,6 +462,14 @@ export interface SearchResult {
   /** "meaning": found by semantic search alone -- the reader's words may not
    *  be in it, and the snippet is the section that matched. */
   match?: "meaning";
+  /** The section that says it: its address inside the page and its heading,
+   *  "" when the hit is the page as a whole. */
+  anchor?: string;
+  section?: string;
+  /** Put on top for these words by the people who run the site. */
+  pinned?: boolean;
+  /** YYYY-MM-DD, "" when unknown. */
+  last_updated?: string;
 }
 
 /** viewer reads the admin area, editor writes the documentation, admin also
@@ -1341,6 +1387,11 @@ export const api = {
   adminGetRedirects: () => request<{ redirects: Redirect[] }>("/api/admin/redirects"),
   adminSetRedirects: (redirects: Redirect[]) =>
     request<{ redirects: Redirect[] }>("/api/admin/redirects", { method: "PUT", body: JSON.stringify({ redirects }) }),
+  adminGetSearchSettings: () => request<SearchSettings>("/api/admin/search-settings"),
+  adminSetSearchSettings: (settings: SearchSettings) =>
+    request<SearchSettings>("/api/admin/search-settings", { method: "PUT", body: JSON.stringify(settings) }),
+  adminSearchStats: () => request<SearchStats>("/api/admin/search-stats"),
+  adminClearSearchStats: () => request<{ cleared: number }>("/api/admin/search-stats", { method: "DELETE" }),
   adminPageSchedule: (pageId: number) =>
     request<{ schedule: PageSchedule | null }>(`/api/admin/pages/${pageId}/schedule`),
   adminSetPageSchedule: (pageId: number, publishAt: string) =>
@@ -1656,14 +1707,32 @@ export const api = {
   /** `record`: count this search for the gaps radar if it finds nothing --
    *  the results page only, never search-as-you-type (backend
    *  services/search_gaps.py). */
-  search: (q: string, lang?: string, project?: string, version?: string, record = false) => {
-    const scope = (project ? `&project=${encodeURIComponent(project)}` : "") + (record ? "&record=true" : "");
+  search: (q: string, lang?: string, project?: string, version?: string, record = false, offset = 0) => {
+    const scope = (project ? `&project=${encodeURIComponent(project)}` : "") + (record ? "&record=true" : "") + (offset ? `&offset=${offset}` : "");
     // `corrected`: the query that was actually searched, when a word in it
     // was misspelled (see backend services/search_suggest.py).
-    return request<{ results: SearchResult[]; corrected?: string | null }>(
+    // `terms`: what to mark in the snippets, synonyms included.
+    return request<{ results: SearchResult[]; corrected?: string | null; terms?: string[]; more?: boolean }>(
       `/api/public/search?q=${encodeURIComponent(q)}${contentQuery(lang, version).replace("?", "&")}${scope}`,
     );
   },
+  /** A hit of the quick search was opened: these words worked. Never
+   *  awaited -- counting must not hold anybody up. */
+  searchPicked: (q: string, lang: string, project?: string) =>
+    request<{ counted: boolean }>("/api/public/search/picked", {
+      method: "POST",
+      body: JSON.stringify({ q, language: lang, project: project ?? "" }),
+    }).catch(() => ({ counted: false })),
+  popularSearches: (lang?: string) => request<{ queries: string[] }>(`/api/public/search/popular${contentQuery(lang)}`),
+  publicIndex: (lang?: string, project?: string) => {
+    const query = contentQuery(lang);
+    const scope = project ? `${query ? "&" : "?"}project=${encodeURIComponent(project)}` : "";
+    return request<{ pages: IndexEntry[] }>(`/api/public/index${query}${scope}`);
+  },
+  publicRelated: (project: string, page: string, lang?: string, version?: string) =>
+    request<{ related: PageRef[]; linked_from: PageRef[] }>(
+      `/api/public/projects/${encodeURIComponent(project)}/pages/${encodeURIComponent(page)}/related${contentQuery(lang, version)}`,
+    ),
 };
 
 export { ApiError };

@@ -8,6 +8,7 @@ import {
   KeyRound,
   LayoutDashboard,
   Palette,
+  Search,
   ScrollText,
   Stethoscope,
   UserRound,
@@ -26,6 +27,8 @@ export const ADMIN_PANELS = [
   "users",
   "activity",
   "branding",
+  // Not "search": /admin/search would be the search in a language "admin".
+  "search-settings",
   "tokens",
   "account",
   "diagnostics",
@@ -84,6 +87,7 @@ export function useAreas(isAdmin: boolean, canWrite: boolean): { work: Area[]; s
       label: t("settings.groupLook"),
       areas: [
         ...(isAdmin ? [area("branding", t("admin.branding"), Palette, t("settings.branding"))] : []),
+        ...(canWrite ? [area("search-settings", t("searchSettings.title"), Search, t("settings.search"))] : []),
         ...(canWrite ? [area("import", t("import.title"), Download, t("settings.import"))] : []),
       ],
     },

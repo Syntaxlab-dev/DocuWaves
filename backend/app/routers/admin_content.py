@@ -389,10 +389,10 @@ def admin_write_search_settings(body: SearchSettingsIn, request: Request):
     "/search-stats",
     summary="What readers searched for and found",
     description="The words, the language and project, how often in the last year; never who searched "
-    "(services/search_stats.py). `enabled` false when SEARCH_GAPS=off.",
+    "(services/search_stats.py). `enabled` false unless SEARCH_STATS=on.",
 )
 def admin_search_stats(limit: int = 50):
-    return {"enabled": search_gaps.is_enabled(), "searches": search_stats.top(limit), "months": search_stats.months()}
+    return {"enabled": search_stats.is_enabled(), "searches": search_stats.top(limit), "months": search_stats.months()}
 
 
 @router.delete("/search-stats", summary="Clear the search statistics")

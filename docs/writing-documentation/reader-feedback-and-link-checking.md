@@ -42,6 +42,26 @@ written. If your site is public, your privacy policy can say:
 > aggregate — without IP address or account — for up to 90 days, to find
 > missing documentation.
 
+The same search typed differently — words in another order, an umlaut
+written as two letters, a typo — is one line; the other spellings stand
+below it.
+
+## What readers searched for and found
+
+Set `SEARCH_STATS=on` and DocuWaves also counts the searches that worked.
+**Insights** then shows the most frequent of the last twelve months, and the
+quick search offers a few of them before somebody types. The same limits
+apply: only words, never who, nothing from signed-in accounts or private
+projects. A search is only offered to others when all its words are words
+of your published pages, so nobody can put a message on your site by
+searching for it.
+
+It is off until you switch it on, because a privacy policy may promise that
+only searches without results are kept. If you use it, say so there:
+
+> Search terms are stored anonymously and in aggregate — without IP address
+> or account — for up to twelve months, to improve the documentation.
+
 ## "Was this page helpful?"
 
 Under every published page, two buttons. After a click the reader may add

@@ -16,6 +16,8 @@ import { TwoFactorCard } from "@/components/TwoFactorCard";
 import { NotificationsCard } from "@/components/NotificationsCard";
 import { SnippetsCard } from "@/components/SnippetsCard";
 import { ReplaceCard } from "@/components/ReplaceCard";
+import { SearchSettingsCard } from "@/components/SearchSettingsCard";
+import { SearchStatsCard } from "@/components/SearchStatsCard";
 import { RedirectsCard } from "@/components/RedirectsCard";
 import { ImportCard } from "@/components/ImportCard";
 import { SyncBanner } from "@/components/SyncBanner";
@@ -562,6 +564,8 @@ function AdminShell() {
         {showInsights && (
           <AdminInsightsCard onCreatePage={startPageFromGap} />
         )}
+        {showInsights && <SearchStatsCard />}
+        {panel === "search-settings" && <SearchSettingsCard />}
         {showDiagnostics && <AdminDiagnosticsCard />}
         {showImport && (
           <ImportCard

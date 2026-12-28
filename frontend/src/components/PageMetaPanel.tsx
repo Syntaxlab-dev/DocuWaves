@@ -7,11 +7,18 @@ import { Textarea } from "@/components/ui/textarea";
 import { api, ApiError, type PageMeta } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 
+function names(text: string): string[] {
+  return text
+    .split(",")
+    .map((name) => name.trim())
+    .filter(Boolean);
+}
+
 /** What a search engine shows of a description before it cuts it off. */
 const SHOWN = 160;
 
 /**
- * A page's optional properties: the description and picture of a link
+ * A page's optional properties: its tags, the description and picture of a link
  * preview, whether search engines may list it, and further names it answers
  * to (backend content_files.META_KEYS). Folded away, because most pages need
  * none of it, and saved on its own: it is not part of the text.
@@ -24,6 +31,7 @@ export function PageMetaPanel({ pageId, readOnly }: { pageId: number; readOnly: 
   const [image, setImage] = useState("");
   const [noindex, setNoindex] = useState(false);
   const [aliases, setAliases] = useState("");
+  const [tags, setTags] = useState("");
   const [busy, setBusy] = useState(false);
 
   function show(meta: PageMeta) {
@@ -31,6 +39,7 @@ export function PageMetaPanel({ pageId, readOnly }: { pageId: number; readOnly: 
     setImage(meta.image ?? "");
     setNoindex(meta.noindex ?? false);
     setAliases((meta.aliases ?? []).join(", "));
+    setTags((meta.tags ?? []).join(", "));
   }
 
   useEffect(() => {
@@ -63,10 +72,8 @@ export function PageMetaPanel({ pageId, readOnly }: { pageId: number; readOnly: 
         description,
         image: image.trim(),
         noindex,
-        aliases: aliases
-          .split(",")
-          .map((name) => name.trim())
-          .filter(Boolean),
+        aliases: names(aliases),
+        tags: names(tags),
       });
       // As stored: names become addresses, blank ones are gone.
       show(r.meta);
@@ -92,6 +99,10 @@ export function PageMetaPanel({ pageId, readOnly }: { pageId: number; readOnly: 
       </button>
       {open && ready && (
         <fieldset disabled={readOnly || busy} className="mt-2 space-y-3 rounded-lg border border-[var(--border)] px-3 py-3">
+          <label className="block">
+            <span className="mb-1 block text-xs text-[var(--muted)]">{t("pageMeta.tags")}</span>
+            <Input value={tags} placeholder={t("pageMeta.tagsHint")} onChange={(e) => setTags(e.target.value)} />
+          </label>
           <label className="block">
             <span className="mb-1 flex justify-between gap-2 text-xs text-[var(--muted)]">
               {t("pageMeta.description")}

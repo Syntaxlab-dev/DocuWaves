@@ -15,6 +15,25 @@ arrow keys and open with Enter. **Enter** without picking a result opens the
 full results page.
 
 Search matches **word beginnings**: `instal` already finds "Installation".
+A hit leads straight to the section that says it. A word in a page's title
+counts more than the same word in its text, and `pruefen` finds "prüfen" as
+well.
+
+Before you type, the window offers your last searches. They stay in your
+browser.
+
+## Searching more precisely
+
+| You type | You get |
+|---|---|
+| `"exactly this"` | The words next to each other |
+| `backup -windows` | Pages about backup that do not say Windows |
+| `title:backup` | Only in titles |
+| `tag:network` | Only pages with this tag |
+| `code:docker` | Only in code |
+
+They can be combined, and the results page lists them under **Search more
+precisely**.
 
 ## Narrowing the results
 
@@ -43,6 +62,29 @@ Only published words are ever suggested: a draft cannot leak through a
 "did you mean". The same correction helps the
 [documentation chat](/p/docuwaves/pages/the-documentation-chat) find its
 sources when a question contains a typo.
+
+## Tags, A to Z and related pages
+
+- **Tags** group pages across categories. An author sets them under
+  **Properties** in the editor; readers see them below the title and all of
+  them at `/tags`.
+- **All pages from A to Z** is at `/a-z`, and in the quick search.
+- Below a page, **Related pages** come from tags, links and titles, and
+  **Linked from** lists the pages that refer to it. Nothing has to be
+  maintained for either.
+
+## Teaching the search
+
+Under **Settings → Search**:
+
+- **Same meaning** — one group of words per line, such as
+  `password, passphrase`. Searching for one finds the others.
+- **Pinned pages** — one per line, such as `backup = /p/guide/pages/backups`.
+  For exactly these words the page comes first, marked with a pin.
+
+Terms of the [glossary](/p/docuwaves/pages/a-glossary) are known words too,
+so a typo in one of them is corrected. Both lists are saved in the content
+repository, in `content/_search.yml`.
 
 ## Searches that find nothing
 

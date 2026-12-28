@@ -2,9 +2,9 @@
 
 The same rules, by the same functions: the words, the language and the
 project, never who; nothing from signed-in accounts or private projects;
-nothing that looks personal; SEARCH_GAPS=off switches both off. Counted per
-month and kept for a year, so the admin can see what the documentation is
-used for.
+nothing that looks personal. Counted per month and kept for a year, so the
+admin can see what the documentation is used for. Off until somebody sets
+SEARCH_STATS=on (settings.py says why).
 
 The most frequent ones are also offered to readers before they type
 (popular()). That is text by strangers on a public page, so a search is only
@@ -15,12 +15,17 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from app.services import db, search_gaps, search_suggest
+from app.settings import settings
 
 RETENTION_DAYS = 365
 _MAX_ROWS = 20_000
 #: Fewer than this is one person looking twice.
 _POPULAR_FROM = 3
 _POPULAR_DAYS = 92
+
+
+def is_enabled() -> bool:
+    return settings.search_stats_enabled
 
 
 def _placeholder() -> str:
@@ -33,7 +38,7 @@ def _month(days_ago: int = 0) -> str:
 
 def record(query: str, language: str = "", project_slug: str = "", client_key: str = "") -> bool:
     """Counts one search that found something. True when it was counted."""
-    if not search_gaps.is_enabled():
+    if not is_enabled():
         return False
     text = search_gaps.normalise(query)
     if not text or search_gaps.rate_limited(client_key):
@@ -81,7 +86,7 @@ def months() -> list[dict]:
 
 
 def popular(language: str, limit: int = 5) -> list[str]:
-    if not search_gaps.is_enabled():
+    if not is_enabled():
         return []
     vocabulary = search_suggest.vocabulary()
     result = []

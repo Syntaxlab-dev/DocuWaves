@@ -66,6 +66,7 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "database_url", "")
     monkeypatch.setattr(settings, "sqlite_path", str(tmp_path / "index.db"))
     monkeypatch.setattr(settings, "search_gaps_enabled", True)
+    monkeypatch.setattr(settings, "search_stats_enabled", True)
     monkeypatch.setattr(session_secret, "_SECRET_PATH", tmp_path / ".session_secret")
     monkeypatch.setattr(git_content_repo, "_read_repo", lambda: repository)
     monkeypatch.setattr(git_content_repo, "_repo", repository)
@@ -183,6 +184,13 @@ class TestStatistics:
         found(reader, "zeppelin", record="true")
         assert [s["query"] for s in chef.get("/api/admin/search-stats").json()["searches"]] == ["backup"]
         assert [g["query"] for g in search_gaps.top()] == ["zeppelin"]
+
+    def test_off_unless_switched_on(self, reader, chef, monkeypatch):
+        monkeypatch.setattr(settings, "search_stats_enabled", False)
+        found(reader, "backup", record="true")
+        assert search_stats.top() == []
+        assert chef.get("/api/admin/search-stats").json()["enabled"] is False
+        assert reader.get("/api/public/search/popular").json() == {"queries": []}
 
     def test_a_chosen_hit_counts_but_not_a_signed_in_one(self, reader, chef):
         body = {"q": "Backup"}

@@ -134,6 +134,10 @@ class Settings:
     # The gaps radar (services/search_gaps.py): searches that found nothing,
     # tallied for the admin's "Insights". On unless switched off.
     search_gaps_enabled: bool = os.environ.get("SEARCH_GAPS", "on").strip().lower() not in ("off", "0", "false", "no")
+    # The other half, searches that found something (services/search_stats.py).
+    # OFF unless switched on: a site whose privacy policy says "only searches
+    # without results" must not start counting more because it was updated.
+    search_stats_enabled: bool = os.environ.get("SEARCH_STATS", "off").strip().lower() in ("on", "1", "true", "yes")
 
     # Once a day, ask GitHub whether a newer release exists, and tell admins
     # (services/update_check.py). One anonymous request; off sends nothing.
