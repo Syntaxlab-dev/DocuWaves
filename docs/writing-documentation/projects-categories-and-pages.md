@@ -60,7 +60,7 @@ The reading URLs are:
 
 Note what is **not** in a page's URL: its category. A page slug is unique within its whole project, which means **moving a page to another category does not change its address**. It also means two categories in one project cannot hold a file with the same name — if that happens (through a merged pull request, say), the first one wins, the second is skipped, and the reason is listed under [Diagnostics](/p/docuwaves/pages/diagnostics) rather than silently swallowed.
 
-**Renaming changes the slug**, which moves the file. Links to the old address keep working: the rename writes the old slug and the new one into the project's `_redirects.yml`, in the same commit, and the old address answers with a permanent redirect (HTTP 301) to the new one. Search engines and link previews follow it and move over; a reader who opens an old bookmark lands on the page and sees its new address.
+**Renaming changes the slug**, which moves the file. Links to the old address keep working: the rename writes the old slug and the new one into the project's `_redirects.yml`, in the same commit, and the old address answers with a permanent redirect (HTTP 301) to the new one. Search engines and link previews follow it and move over; a reader who opens an old bookmark lands on the page and sees its new address. Links to it from other pages of the project are updated right after, in a commit of their own.
 
 ```yaml
 # content/<project-slug>/_redirects.yml

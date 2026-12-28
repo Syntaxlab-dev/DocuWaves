@@ -39,6 +39,19 @@ pasted-2026-09-02-143205.png
 
 That reads as a date, sorts chronologically in `assets/`, and keeps two screenshots taken minutes apart apart — unlike `image.png`, `image-2.png`, `image-3.png`. Dropped and uploaded files keep their own names, slugified, with a `-2` suffix if the name is taken. Nothing is ever silently overwritten.
 
+## What happens to a photo on the way in
+
+- **It is scaled down** to at most 2,560 pixels on its longer side, in the
+  browser and before the upload: sharp on every screen, and a fraction of
+  the size. Smaller images, SVG, GIF and AVIF stay as they are.
+- **Hidden details are removed** on the server: where and when it was
+  taken, the device, the author's name. The colours and which way up it is
+  are kept, and no pixel changes.
+
+A file added through Git arrives exactly as you commit it. If one is over
+1 MB, or no page uses it any more, the
+[quality report](/p/docuwaves/pages/checking-the-quality) says so.
+
 ## Crop, mark up and blur a screenshot
 
 When you paste or drop a **single** screenshot, it opens in a small image

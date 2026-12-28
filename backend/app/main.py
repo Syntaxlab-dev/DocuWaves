@@ -12,7 +12,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.auth_guard import AuthGuardMiddleware
 from app.routers import admin_content, api_tokens, auth, discovery, feeds, mcp, mfa, public_content, sitemap, sync, users
-from app.services import content_sync, content_versions, db, git_content_repo, metrics, site_branding, scheduled_publish, seo, session_registry_store, session_secret, site_redirects
+from app.services import content_sync, content_versions, db, git_content_repo, metrics, quality, site_branding, scheduled_publish, seo, session_registry_store, session_secret, site_redirects
 from app import http_responses, version
 from app.settings import settings
 
@@ -45,6 +45,19 @@ async def _scheduled_publishing() -> None:
             await asyncio.to_thread(scheduled_publish.run_due)
         except Exception:  # noqa: BLE001 -- logged; the next tick tries again
             log.exception("Scheduled publishing failed")
+
+
+async def _daily_quality() -> None:
+    """Background loop: today's quality score of every project, so its curve
+    has no gaps on the days nobody opens the report."""
+    # Not during startup, and several times a day: a container that restarts
+    # often would otherwise never get to it.
+    while True:
+        await asyncio.sleep(6 * 60 * 60)
+        try:
+            await asyncio.to_thread(quality.record_all)
+        except Exception:  # noqa: BLE001 -- logged; the next round tries again
+            log.exception("Recording the quality scores failed")
 
 
 @asynccontextmanager
@@ -96,9 +109,10 @@ async def lifespan(_app: FastAPI):
         # local-only instance this process is the sole writer and every write
         # reindexes itself, so there is nothing for it to find.
         sync_task = asyncio.create_task(_periodic_content_sync())
-    schedule_task = asyncio.create_task(_scheduled_publishing())
+    background = [asyncio.create_task(_scheduled_publishing()), asyncio.create_task(_daily_quality())]
     yield
-    schedule_task.cancel()
+    for task in background:
+        task.cancel()
     if sync_task is not None:
         sync_task.cancel()
 

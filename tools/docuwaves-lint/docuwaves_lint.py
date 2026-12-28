@@ -3,6 +3,7 @@
 
     python docuwaves_lint.py path/to/content          # diagnostics, exit 1 on errors
     python docuwaves_lint.py path/to/content --json   # the model and diagnostics as JSON
+    python docuwaves_lint.py path/to/content --pages  # the links, images, ... in the pages too
 
 A second, independent reader of spec/content-format.md: it shares no code
 with the DocuWaves backend, and needs nothing but PyYAML. Both are checked
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -188,6 +190,7 @@ class Reader:
         languages = self.languages()
         self.site_redirects()
         self.search_settings()
+        self.writing_rules()
         default_language = languages[0] if languages else ""
         projects = []
         for directory in sorted(p for p in self.root.iterdir() if p.is_dir()):
@@ -426,6 +429,21 @@ class Reader:
             if not pages or any(not isinstance(p, str) or not PIN_RE.match(p) for p in pages):
                 self.report("field-invalid", path, f"pins: {words!r}")
 
+    def writing_rules(self) -> None:
+        """5.5. Not in the model either."""
+        path = self.root / "_writing.yml"
+        if not path.is_file():
+            return
+        data = self.load_yaml(path)
+        self.unknown_keys(data, {"avoid"}, path)
+        words = data.get("avoid")
+        if words is not None and not isinstance(words, dict):
+            self.report("field-invalid", path, "avoid")
+        for word, better in (words.items() if isinstance(words, dict) else ()):
+            plain = better is None or (isinstance(better, str | int | float) and not isinstance(better, bool))
+            if not plain or not str(word).strip():
+                self.report("field-invalid", path, f"avoid: {word!r}")
+
     def site_redirects(self) -> None:
         """8.2. Not in the model: nothing in the tree depends on them."""
         path = self.root / "_redirects.yml"
@@ -480,25 +498,50 @@ def lint(root: Path) -> dict:
     return {"model": model, "diagnostics": diagnostics}
 
 
+def annotation(d: dict, content: Path) -> str:
+    """A finding the way GitHub Actions shows it: beside the changed line."""
+
+    def escaped(text: str, more: str = "") -> str:
+        for char in "%\r\n" + more:
+            text = text.replace(char, f"%{ord(char):02X}")
+        return text
+
+    line = f",line={d['line']}" if d.get("line") else ""
+    message = d["code"] + (f": {d['detail']}" if d["detail"] else "")
+    return f"::{d['level']} file={escaped((content / d['path']).as_posix(), ':,')}{line}::{escaped(message)}"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check a DocuWaves content tree (spec/content-format.md).")
     parser.add_argument("content", type=Path, help="the content/ directory")
     parser.add_argument("--json", action="store_true", help="print the model and the diagnostics as JSON")
+    parser.add_argument(
+        "--pages", action="store_true", help="also check links, images, headings, TODO notes and credentials in the pages"
+    )
+    parser.add_argument("--strict", action="store_true", help="fail on warnings too")
     args = parser.parse_args(argv)
     if not args.content.is_dir():
         print(f"{args.content}: not a directory", file=sys.stderr)
         return 2
     result = lint(args.content)
+    if args.pages:
+        import page_checks  # only here: the format check stays a single file
+
+        result["diagnostics"] += page_checks.check(args.content, result["model"])
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
     else:
         for d in result["diagnostics"]:
             detail = f" ({d['detail']})" if d["detail"] else ""
-            print(f"{d['path']}: {d['level']}: {d['code']}{detail}")
+            line = f":{d['line']}" if d.get("line") else ""
+            print(f"{d['path']}{line}: {d['level']}: {d['code']}{detail}")
+            if os.environ.get("GITHUB_ACTIONS") == "true":
+                print(annotation(d, args.content))
         errors = sum(d["level"] == ERROR for d in result["diagnostics"])
         warnings = len(result["diagnostics"]) - errors
         print(f"{errors} error(s), {warnings} warning(s)", file=sys.stderr)
-    return 1 if any(d["level"] == ERROR for d in result["diagnostics"]) else 0
+    failing = (ERROR, WARNING) if args.strict else (ERROR,)
+    return 1 if any(d["level"] in failing for d in result["diagnostics"]) else 0
 
 
 if __name__ == "__main__":

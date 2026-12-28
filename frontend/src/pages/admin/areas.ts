@@ -10,6 +10,7 @@ import {
   Palette,
   Search,
   ScrollText,
+  SpellCheck,
   Stethoscope,
   UserRound,
   Users,
@@ -24,6 +25,7 @@ export const ADMIN_PANELS = [
   "reviews",
   "import",
   "insights",
+  "quality",
   "users",
   "activity",
   "branding",
@@ -80,6 +82,7 @@ export function useAreas(isAdmin: boolean, canWrite: boolean): { work: Area[]; s
     { panel: "", to: "/admin/content", label: t("adminNav.pages"), icon: FileText },
     area("reviews", t("review.queueButton"), CircleCheckBig),
     area("insights", t("admin.insights"), BarChart3),
+    area("quality", t("quality.title"), SpellCheck),
     area("activity", t("activity.title"), Activity),
   ];
   const settings: SettingsGroup[] = [

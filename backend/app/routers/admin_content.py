@@ -20,6 +20,7 @@ stores raise FrozenVersionError before touching a file, and main.py turns
 that into a 403 with the reason spelled out, so a write can't reach a frozen
 version through any route, including one the UI never offers."""
 
+import logging
 from datetime import datetime, timezone
 import tempfile
 from pathlib import Path
@@ -32,48 +33,55 @@ from starlette.concurrency import run_in_threadpool
 
 from app.services import (
     activity,
-    doc_chat,
-    gap_drafts,
-    backup,
-    diagnostics,
-    update_check,
-    editing_presence,
-    link_check,
-    docs_sync,
-    importer,
-    page_feedback_store,
-    page_finder,
-    page_review,
-    project_access,
-    scheduled_publish,
     admin_log,
+    backup,
     categories_store,
     content_assets,
     content_files,
     content_sync,
     content_versions,
+    diagnostics,
+    doc_chat,
+    docs_sync,
+    editing_presence,
+    gap_drafts,
     git_content_repo,
     glossary,
+    image_metadata,
     import_git,
+    importer,
+    link_check,
+    page_feedback_store,
+    page_finder,
+    page_links,
+    page_review,
     page_templates,
-    repo_exposure,
-    review_due,
-    search_gaps,
-    search_settings,
-    search_stats,
     pages_store,
     preview_links_store,
+    project_access,
     projects_store,
+    quality,
+    repo_exposure,
+    review_due,
+    scheduled_publish,
+    search_gaps,
     search_replace,
+    search_settings,
+    search_stats,
     site_branding,
     site_languages,
     site_redirects,
     snippets,
     static_export,
+    text_checks,
     translation_drafts,
+    update_check,
     visibility,
     writing_help,
+    writing_rules,
 )
+
+log = logging.getLogger("docuwaves")
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -530,6 +538,7 @@ def admin_update_project(project_id: int, body: ProjectIn, request: Request):
         raise _git_error_response(exc) from exc
     # Per-project permissions are keyed by slug: they follow a rename.
     project_access.rename_project(project["slug"], updated["slug"] if updated else slug)
+    quality.rename_project(project["slug"], updated["slug"] if updated else slug)
     # `id` too: renaming moves the file, and the reindex that follows keys
     # rows by slug -- so the row this call started from is gone and the
     # caller's id is stale. The page endpoint already answers this way; a
@@ -560,6 +569,7 @@ def admin_delete_project(project_id: int, request: Request):
     except git_content_repo.GitContentError as exc:
         raise _git_error_response(exc) from exc
     project_access.forget_project(project["slug"])
+    quality.forget_project(project["slug"])
     return {"ok": True}
 
 
@@ -931,7 +941,18 @@ def admin_create_page(body: PageIn, request: Request):
         # index reads the directory. Say so, rather than raising a bare
         # TypeError on page["id"] and answering an opaque 500.
         raise HTTPException(status_code=500, detail="The page was saved but could not be read back -- check the server log.")
-    return {"id": page["id"], "slug": page["slug"], "language": page["language"]}
+    return {
+        "id": page["id"],
+        "slug": page["slug"],
+        "language": page["language"],
+        "secrets": _secrets_in(body.markdown_content),
+    }
+
+
+def _secrets_in(markdown: str) -> list[dict]:
+    """What a save tells its author at once instead of leaving it to the
+    next report: a key in a page is worth nothing any more once it is out."""
+    return [{"line": line, "detail": detail} for line, detail in text_checks.secrets(markdown)]
 
 
 @router.put("/pages/{page_id}")
@@ -971,6 +992,21 @@ def admin_update_page(page_id: int, body: PageIn, request: Request):
         ) from exc
     except git_content_repo.GitContentError as exc:
         raise _git_error_response(exc) from exc
+    links_updated = 0
+    if updated and updated["slug"] != page["slug"]:
+        project = projects_store.get_project(page["project_id"])
+        try:
+            links_updated = page_links.follow_rename(
+                project, page["version"], page["slug"], updated["slug"], _author(request)
+            )
+        except git_content_repo.GitContentError:
+            # The rename is saved and the old address redirects: nothing is
+            # broken, so this must not turn the save into a failure.
+            log.warning("Could not update the links to the renamed page %s", updated["slug"], exc_info=True)
+        # The page may link to itself, and then its text is another one now.
+        updated = pages_store.get_page_by_slug(
+            page["project_id"], updated["slug"], updated["language"], updated["version"]
+        ) or updated
     # `id` as well as `slug`: renaming a page moves its file, and the reindex
     # that follows matches rows by (version, slug, language) -- so the row
     # this call started from is gone and the page now has a NEW id. A caller
@@ -995,6 +1031,9 @@ def admin_update_page(page_id: int, body: PageIn, request: Request):
         # Whether the save went live or became a proposal waiting for
         # approval, and where the review stands now.
         "review": view["review"] if view else None,
+        # Pages whose links now name this page's new address.
+        "links_updated": links_updated,
+        "secrets": _secrets_in(body.markdown_content),
     }
 
 
@@ -1965,6 +2004,7 @@ async def admin_upload_asset(project_slug: str, filename: str, request: Request,
 
 
 def _store_project_asset(project_slug: str, project: dict, filename: str, data: bytes, resolved: str, author: str) -> dict:
+    data = image_metadata.strip(data)
     stored_name = content_assets.unique_filename(project_slug, filename, resolved)
     path = content_assets.write_asset(project_slug, stored_name, data, resolved)
     try:
@@ -2340,6 +2380,101 @@ def admin_forget_search_gap(gap_id: int):
 @router.delete("/search-gaps", summary="Clear the whole list")
 def admin_clear_search_gaps():
     return {"cleared": search_gaps.forget()}
+
+
+class FixLinkIn(BaseModel):
+    target: str = Field(min_length=1, max_length=2000)
+    replacement: str = Field(min_length=1, max_length=2000, pattern=r"^[^\s()<>]+$")
+
+
+@router.post(
+    "/pages/{page_id}/fix-link",
+    summary="Replace the target of one link in a page",
+    description="Every link of the page to `target` leads to `replacement` afterwards; the rest of the text stays. "
+    "409 `not_in_page` when the page's own text has no such link, e.g. because a snippet brings it in.",
+)
+def admin_fix_link(page_id: int, body: FixLinkIn, request: Request):
+    _require_content_repo()
+    page = pages_store.get_page(page_id)
+    if page is None:
+        raise HTTPException(status_code=404, detail="Page not found.")
+    # The text an editor would open: a waiting proposal's, when there is one.
+    view = page_review.editor_view(page)
+    text = page_links.replace_target(view, body.target, body.replacement)
+    if text is None:
+        raise HTTPException(status_code=409, detail="not_in_page")
+    try:
+        pages_store.update_page(
+            page_id, view["title"], page["slug"], text, page["category_id"], _author(request),
+            expected_revision=pages_store.page_revision(view),
+        )
+    except pages_store.PageChangedError as exc:
+        raise HTTPException(status_code=409, detail="page_changed") from exc
+    except git_content_repo.GitContentError as exc:
+        raise _git_error_response(exc) from exc
+    return {"ok": True}
+
+
+@router.get(
+    "/page-links",
+    summary="Which pages link to these",
+    description="`ids`: page ids, separated by commas. The pages of any project that link to one of them, without "
+    "the pages themselves: what deleting them would leave with a dead link.",
+)
+def admin_page_links(ids: str):
+    wanted = [int(i) for i in ids.split(",") if i.strip().isdecimal()][:_BULK_MAX]
+    return {"pages": page_links.linking_to(wanted)}
+
+
+@router.get(
+    "/quality",
+    summary="What could be better about the content",
+    description="With `project`: its findings by check, the score from 0 to 100, how the score went, and the "
+    "external links. Without: the score of every project (services/quality.py).",
+)
+def admin_quality(project: str = ""):
+    if not project:
+        reports = [(p, quality.report(p)) for p in projects_store.list_projects()]
+        return {
+            "projects": [
+                {"slug": p["slug"], "name": p["name"], **{k: r[k] for k in ("pages", "score", "errors", "warnings")}}
+                for p, r in reports
+            ]
+        }
+    row = projects_store.get_project_by_slug(project)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    result = quality.report(row)
+    quality.record(result)
+    return {**result, "history": quality.history(project)}
+
+
+class WritingRulesIn(BaseModel):
+    rules: dict[str, str] = Field(max_length=writing_rules.MAX_RULES)
+
+
+@router.get("/writing-rules", summary="Words this site avoids, and what to write instead")
+def admin_read_writing_rules():
+    return {"rules": writing_rules.read()}
+
+
+@router.put(
+    "/writing-rules",
+    summary="Replace the writing rules",
+    description="`rules`: word or phrase -> what to write instead, blank for \"leave it out\". 400 names the first "
+    "rule that is wrong.",
+)
+def admin_write_writing_rules(body: WritingRulesIn, request: Request):
+    _require_content_repo()
+    try:
+        path = writing_rules.write(body.rules)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    try:
+        git_content_repo.commit_and_push([path], "Update writing rules", _author(request))
+    except git_content_repo.GitContentError as exc:
+        raise _git_error_response(exc) from exc
+    return {"rules": writing_rules.read()}
 
 
 @router.get("/link-check", summary="Links in published pages that no longer resolve")

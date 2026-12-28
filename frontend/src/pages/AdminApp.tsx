@@ -16,6 +16,7 @@ import { TwoFactorCard } from "@/components/TwoFactorCard";
 import { NotificationsCard } from "@/components/NotificationsCard";
 import { SnippetsCard } from "@/components/SnippetsCard";
 import { ReplaceCard } from "@/components/ReplaceCard";
+import { QualityCard } from "@/components/QualityCard";
 import { SearchSettingsCard } from "@/components/SearchSettingsCard";
 import { SearchStatsCard } from "@/components/SearchStatsCard";
 import { RedirectsCard } from "@/components/RedirectsCard";
@@ -565,6 +566,7 @@ function AdminShell() {
           <AdminInsightsCard onCreatePage={startPageFromGap} />
         )}
         {showInsights && <SearchStatsCard />}
+        {panel === "quality" && <QualityCard onOpenPage={openReview} />}
         {panel === "search-settings" && <SearchSettingsCard />}
         {showDiagnostics && <AdminDiagnosticsCard />}
         {showImport && (

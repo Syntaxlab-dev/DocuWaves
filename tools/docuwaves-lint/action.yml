@@ -1,0 +1,25 @@
+name: DocuWaves content check
+description: Checks a DocuWaves content repository - its files, and the links, images and headings in its pages.
+inputs:
+  content:
+    description: The content directory
+    default: content
+  strict:
+    description: Fail on warnings as well ("true" or "false")
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      # Inputs through the environment, not pasted into the script, so that a
+      # directory name can never be run as a command.
+      env:
+        CONTENT: ${{ inputs.content }}
+        STRICT: ${{ inputs.strict }}
+        TOOL: ${{ github.action_path }}
+      run: |
+        python3 -m venv "$RUNNER_TEMP/docuwaves-lint"
+        "$RUNNER_TEMP/docuwaves-lint/bin/pip" install --quiet pyyaml
+        options=(--pages)
+        if [ "$STRICT" = "true" ]; then options+=(--strict); fi
+        "$RUNNER_TEMP/docuwaves-lint/bin/python" "$TOOL/docuwaves_lint.py" "${options[@]}" -- "$CONTENT"

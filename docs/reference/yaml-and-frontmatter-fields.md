@@ -155,6 +155,21 @@ pins:
 | `synonyms` | list of lists | Each a group of at least two words |
 | `pins` | mapping | Search words to one page address, or a list of up to three |
 
+## `content/_writing.yml`
+
+Words to avoid and what to write instead. Edited under **Quality**; see
+[Checking the quality](/p/docuwaves/pages/checking-the-quality).
+
+```yaml
+avoid:
+  utilise: use
+  simply: ""
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `avoid` | mapping | Word or phrase to its replacement, `""` for "leave it out" |
+
 ## `content/_redirects.yml`
 
 Old addresses and where they lead now, for documentation that lived somewhere

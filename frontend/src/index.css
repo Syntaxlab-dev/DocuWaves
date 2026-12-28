@@ -1215,3 +1215,24 @@ html[data-focus] .docs-shell { display: block; }
 .version-change ins { background: var(--success-soft); color: var(--success); text-decoration: underline; }
 .version-change del { background: var(--danger-soft); color: var(--danger); text-decoration: line-through; }
 @media print { .own-values-note { display: none; } .markdown-body .is-spoken { background: none; box-shadow: none; } }
+
+/* Messages in the corner, in the site's own colours: they follow the dark
+   theme and any brand, and the library's green on green was too faint to
+   read for some. */
+html [data-sonner-toaster][data-sonner-theme] {
+  --normal-bg: var(--surface);
+  --normal-text: var(--ink);
+  --normal-border: var(--border);
+  --success-bg: var(--success-soft);
+  --success-border: var(--success-soft);
+  --success-text: var(--success);
+  --warning-bg: var(--warning-soft);
+  --warning-border: var(--warning-soft);
+  --warning-text: var(--warning);
+  --error-bg: var(--danger-soft);
+  --error-border: var(--danger-soft);
+  --error-text: var(--danger);
+  --info-bg: var(--accent-soft);
+  --info-border: var(--accent-soft);
+  --info-text: var(--ink);
+}

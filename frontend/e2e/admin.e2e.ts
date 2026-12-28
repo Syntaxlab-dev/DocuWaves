@@ -286,7 +286,7 @@ test("every admin panel opens without an error", async ({ page }) => {
   const errors = watchErrors(page);
   await signIn(page);
   const nav = page.getByRole("navigation", { name: "Admin" });
-  for (const name of ["Approvals", "Activity", "Insights", "Settings", ...SETTINGS]) {
+  for (const name of ["Approvals", "Activity", "Insights", "Quality", "Settings", ...SETTINGS]) {
     if (SETTINGS.includes(name)) await openSettings(page, name);
     else await nav.getByRole("link", { name, exact: true }).click();
     // Every area opens under a heading of its own; seeing exactly that one
@@ -818,7 +818,7 @@ test("public pages and the admin pass an accessibility check, light and dark", a
   await signIn(page);
   problems.push(...(await accessibilityProblems(page)));
   const nav = page.getByRole("navigation", { name: "Admin" });
-  for (const name of ["Projects and pages", "Approvals", "Insights", "Settings", "Branding", "Accounts", "Diagnostics"]) {
+  for (const name of ["Projects and pages", "Approvals", "Insights", "Quality", "Settings", "Branding", "Accounts", "Diagnostics"]) {
     if (SETTINGS.includes(name)) await openSettings(page, name);
     else await nav.getByRole("link", { name, exact: true }).click();
     await page.waitForLoadState("networkidle");
@@ -1070,4 +1070,88 @@ test("a long page is comfortable to read: own values, tables, passages, ticks, v
   await page.getByText("High contrast").click();
   problems.push(...(await accessibilityProblems(page)));
   expect(problems).toEqual([]);
+});
+
+test("the quality report leads to the place and fixes a link; renames and deletions keep links in mind", async ({ page }) => {
+  await signIn(page);
+  const send = async (method: "post" | "put", path: string, data: object) => {
+    const answer = await page.request[method](path, { data, headers: { Origin: new URL(page.url()).origin } });
+    expect(answer.ok(), `${path}: ${await answer.text()}`).toBe(true);
+    return answer.json();
+  };
+  await send("post", "/api/admin/projects", { name: "Unchecked" });
+  const project = await send("post", "/api/admin/projects", { name: "Checked" });
+  const category = await send("post", `/api/admin/projects/${project.id}/categories`, { name: "Guide" });
+  const words = "These are enough words for a page that is neither empty nor long, so nothing is said about it.";
+  const create = async (title: string, markdown_content: string) => {
+    const made = await send("post", "/api/admin/pages", { title, markdown_content, category_id: category.id });
+    await send("post", `/api/admin/pages/${made.id}/publish?published=true`, {});
+    return made;
+  };
+  await create("Restore", `${words}\n\n## Steps\n\nThen utilise it.`);
+  await create("Start", `${words}\n\nGo to [restoring](/p/checked/pages/restor).`);
+
+  await page.goto("/admin/quality");
+  await page.getByRole("combobox", { name: "Project" }).selectOption("checked");
+  await expect(page.getByText("Pages: 2 · Errors: 1 · Warnings: 0")).toBeVisible();
+  await expect(page.getByText("line 3: /p/checked/pages/restor")).toBeVisible();
+  const problems = await accessibilityProblems(page);
+  await page.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByText("Pages: 2 · Errors: 0 · Warnings: 0")).toBeVisible();
+
+  // A word the team wants to avoid.
+  await page.getByText("Your own writing rules").click();
+  await page.getByRole("textbox", { name: "Your own writing rules" }).fill("utilise = use");
+  await page.getByRole("button", { name: "Save the rules" }).click();
+  await page.locator("summary", { hasText: /^Warning:\s*Writing rules/ }).click();
+  await expect(page.getByText("Suggestion: use")).toBeVisible();
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  problems.push(...(await accessibilityProblems(page)));
+  expect(problems).toEqual([]);
+
+  // Straight to the page; a rename takes the link along, a key is noticed.
+  await page.getByRole("button", { name: "Restore", exact: true }).click();
+  await expect(page).toHaveURL(/page=restore/);
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Restore");
+  await page.getByRole("textbox", { name: "Title" }).fill("Bring back");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Links on other pages now use the new address. Pages changed: 1.")).toBeVisible();
+
+  // Deleting a page others link to names them first.
+  await page.goto("/admin/content/checked/guide");
+  const row = page.locator("div.group").filter({ hasText: "Bring back" });
+  await row.hover();
+  await row.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText("Still linking to it: „Start“.")).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(row).toHaveCount(1);
+});
+
+test("a large photo is scaled down before it is uploaded", async ({ page }) => {
+  await openPageInEditor(page, "Setting up the widget");
+  const photo = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = 4000;
+    c.height = 3000;
+    const ctx = c.getContext("2d")!;
+    for (let i = 0; i < 400; i++) {
+      ctx.fillStyle = `hsl(${i * 7} 80% 50%)`;
+      ctx.fillRect((i % 20) * 200, Math.floor(i / 20) * 150, 200, 150);
+    }
+    return c.toDataURL("image/jpeg", 0.95);
+  });
+  await page.getByRole("button", { name: "Insert image" }).click();
+  await page.locator('input[type="file"][accept*=".png"]').setInputFiles({
+    name: "holiday.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from(photo.split(",")[1], "base64"),
+  });
+  const shown = page.getByTitle("holiday.jpg");
+  await expect(shown).toBeVisible();
+  const size = await page.evaluate(async () => {
+    const image = document.querySelector<HTMLImageElement>('img[src*="holiday"]')!;
+    await image.decode();
+    return [image.naturalWidth, image.naturalHeight];
+  });
+  expect(size).toEqual([2560, 1920]);
 });

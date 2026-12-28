@@ -22,7 +22,45 @@ kb/beta/setup.md: error: duplicate-page (already in category 'alpha')
 [spec/conformance/README.md](../../spec/conformance/README.md)) along with
 the diagnostics.
 
-It shares no code with the DocuWaves backend on purpose: it is a second
+## Checking the pages too
+
+`--pages` also looks inside the pages, in the same way the quality report in
+DocuWaves does:
+
+| Code | Level | What |
+|---|---|---|
+| `secret` | error | what looks like a real key or token (the value is not printed) |
+| `broken-link` | error | a page, category, project or file that is not there |
+| `draft-link` | warning | a link to a page readers cannot open yet |
+| `missing-alt` | warning | an image without a description |
+| `heading-jump` | warning | a skipped heading level, or a second title |
+| `todo` | warning | `TODO`, `FIXME`, `TBD` and the like |
+
+Addresses on other sites are not opened, and `#sections` are not checked.
+`--strict` makes warnings fail as well.
+
+In a GitHub workflow of your docs repository, findings appear beside the
+changed lines of a pull request:
+
+```yaml
+name: Check the docs
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Syntaxlab-dev/DocuWaves/tools/docuwaves-lint@main
+        with:
+          content: content   # the default
+          strict: "false"    # the default
+```
+
+## Two readers of one format
+
+The linter shares no code with the DocuWaves backend on purpose: it is a second
 reader of the spec, and both are held to the cases in
 [spec/conformance/](../../spec/conformance/). Its own tests:
 
