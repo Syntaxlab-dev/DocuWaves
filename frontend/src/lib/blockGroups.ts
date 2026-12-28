@@ -5,7 +5,7 @@
  *
  * DETAILS: every heading of the first one's level becomes a line that opens
  * and closes the text under it. FAQ is the same for questions; the server
- * also tells search engines about them (backend services/faq.py).
+ * also tells search engines about them (backend services/rich_blocks.py).
  *
  *     <!-- faq -->
  *
