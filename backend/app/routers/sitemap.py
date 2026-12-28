@@ -38,19 +38,20 @@ document (git_content_repo.last_modified_map), and the response is streamed
 so a large site is never assembled in memory as one string.
 """
 
+from itertools import islice
+from math import ceil
 from xml.sax.saxutils import escape
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import PlainTextResponse, StreamingResponse
 
 from app.services import content_versions, git_content_repo, pages_store, projects_store, seo, site_languages
+from app.settings import settings
 
 router = APIRouter(tags=["public"])
 
-# The sitemap protocol's own ceiling per file. A site this big should be
-# split across a sitemap index, which is a feature for the instance that
-# ever gets there -- stopping at the limit keeps the document VALID in the
-# meantime, where writing 60,000 URLs into it would not be.
+# The sitemap protocol's own ceiling per file. Above it, /sitemap.xml becomes
+# an index of /sitemap-1.xml, /sitemap-2.xml and so on.
 _MAX_URLS = 50_000
 
 # Both files are cheap to regenerate and change only when content does. An
@@ -60,7 +61,7 @@ _MAX_URLS = 50_000
 _CACHE = "public, max-age=3600"
 
 
-def _url_element(loc: str, lastmod: str) -> str:
+def _url_element(loc: str, lastmod: str, alternates: tuple[tuple[str, str], ...] = ()) -> str:
     """One <url>. `loc` is escaped even though every URL built by seo.py is
     already percent-encoded: this is the file's only writer, and an escape
     that is unnecessary today is the one nobody adds when a raw string
@@ -69,9 +70,28 @@ def _url_element(loc: str, lastmod: str) -> str:
     `lastmod` is a plain YYYY-MM-DD -- a valid W3C date, and deliberately
     not the timestamp git holds: the public site never says more than the
     date a page changed (see pages_store.last_updated), and a sitemap
-    carrying the exact minute of a commit would say it anyway."""
+    carrying the exact minute of a commit would say it anyway.
+
+    `alternates` are the same page's addresses in every language, this one
+    included -- the hreflang set of the page's own <head>, which a crawler
+    then knows without fetching each of them."""
     date = f"    <lastmod>{lastmod}</lastmod>\n" if lastmod else ""
-    return f"  <url>\n    <loc>{escape(loc)}</loc>\n{date}  </url>\n"
+    links = "".join(
+        f'    <xhtml:link rel="alternate" hreflang="{escape(code)}" href="{escape(url)}"/>\n' for code, url in alternates
+    )
+    return f"  <url>\n    <loc>{escape(loc)}</loc>\n{date}{links}  </url>\n"
+
+
+def _in_every_language(languages: list[str], address, dates):
+    """One entry per language for something `address(language)` names, each
+    carrying the full set of alternates when there is more than one."""
+    urls = [(language, address(language)) for language in languages]
+    alternates: tuple[tuple[str, str], ...] = ()
+    if len(urls) > 1:
+        default = site_languages.default_language()
+        alternates = (*urls, ("x-default", dict(urls).get(default, urls[0][1])))
+    for language, url in urls:
+        yield url, dates(language), alternates
 
 
 def _languages() -> list[str]:
@@ -107,6 +127,9 @@ def _project_entries(base: str, project: dict, dates: dict[str, str], languages:
     # (category slug, page slug) -> the languages it is published in, in the
     # order the query returned them (navigation order).
     pages: dict[tuple[str, str], list[str]] = {}
+    # What the author keeps out of search engines (`noindex: true`), in any of
+    # its languages: a sitemap must not offer what the page itself takes back.
+    hidden = {(row["category_slug"], row["slug"]) for row in rows if row["noindex"]}
     for row in rows:
         pages.setdefault((row["category_slug"], row["slug"]), []).append(row["language"])
 
@@ -130,14 +153,21 @@ def _project_entries(base: str, project: dict, dates: dict[str, str], languages:
         category_dates[category_slug] = max(category_dates.get(category_slug, ""), *per_language.values())
     project_date = max(category_dates.values(), default="")
 
-    for language in languages:
-        yield seo.section_url(base, language, slug, version, version), project_date
+    yield from _in_every_language(
+        languages, lambda lang: seo.section_url(base, lang, slug, version, version), lambda _: project_date
+    )
     for category_slug, date in category_dates.items():
-        for language in languages:
-            yield seo.section_url(base, language, slug, version, version, category_slug), date
-    for (_category_slug, page_slug), per_language in page_dates.items():
-        for language, date in per_language.items():
-            yield seo.page_url(base, language, slug, version, version, page_slug), date
+        yield from _in_every_language(
+            languages,
+            lambda lang, c=category_slug: seo.section_url(base, lang, slug, version, version, c),
+            lambda _, d=date: d,
+        )
+    for (category_slug, page_slug), per_language in page_dates.items():
+        if (category_slug, page_slug) in hidden:
+            continue
+        yield from _in_every_language(
+            languages, lambda lang, p=page_slug: seo.page_url(base, lang, slug, version, version, p), per_language.get
+        )
 
 
 def _entries(base: str):
@@ -146,8 +176,7 @@ def _entries(base: str):
     # knows. A date guessed from somewhere else would be worse than the
     # element simply not being there, which the protocol allows.
     languages = _languages()
-    for language in languages:
-        yield seo.home_url(base, language), ""
+    yield from _in_every_language(languages, lambda lang: seo.home_url(base, lang), lambda _: "")
     # One git call for every date in the document, before the first project
     # is touched. Empty on an instance with no content repo configured, in
     # which case the sitemap is a correct document with no lastmod in it.
@@ -160,14 +189,37 @@ def _entries(base: str):
         yield from _project_entries(base, project, dates, languages)
 
 
-def _document(base: str):
+def _document(base: str, part: int = 1):
     yield '<?xml version="1.0" encoding="UTF-8"?>\n'
-    yield '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-    for index, (loc, lastmod) in enumerate(_entries(base)):
-        if index >= _MAX_URLS:
-            break
-        yield _url_element(loc, lastmod)
+    yield (
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"'
+        + (' xmlns:xhtml="http://www.w3.org/1999/xhtml"' if len(_languages()) > 1 else "")
+        + ">\n"
+    )
+    first = (part - 1) * _MAX_URLS
+    for entry in islice(_entries(base), first, first + _MAX_URLS):
+        yield _url_element(*entry)
     yield "</urlset>\n"
+
+
+def _index(base: str, parts: int):
+    yield '<?xml version="1.0" encoding="UTF-8"?>\n'
+    yield '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+    for part in range(1, parts + 1):
+        yield f"  <sitemap>\n    <loc>{escape(base)}/sitemap-{part}.xml</loc>\n  </sitemap>\n"
+    yield "</sitemapindex>\n"
+
+
+def _parts() -> int:
+    """How many files the site needs. From a count of rows first, which is
+    never below the truth, so that a normal site is not walked twice."""
+    if pages_store.count_published() * max(1, len(_languages())) * 3 < _MAX_URLS:
+        return 1
+    return max(1, ceil(sum(1 for _ in _entries("")) / _MAX_URLS))
+
+
+def _xml(document) -> StreamingResponse:
+    return StreamingResponse(document, media_type="application/xml", headers={"Cache-Control": _CACHE})
 
 
 @router.api_route(
@@ -175,17 +227,23 @@ def _document(base: str):
     methods=["GET", "HEAD"],
     summary="Every published page, for search engines",
     description="The default version of every project, in every configured content language, with the date "
-    "each page's file last changed in the content repo. Drafts never appear. An instance with no content (or "
-    "no content repo connected at all) answers with a valid document holding just the home page.",
+    "each page's file last changed in the content repo. Drafts and pages marked noindex never appear. An "
+    "instance with no content (or no content repo connected at all) answers with a valid document holding just "
+    "the home page. Above 50,000 addresses it is an index of /sitemap-1.xml, /sitemap-2.xml, ...",
     response_class=StreamingResponse,
 )
 def sitemap(request: Request) -> StreamingResponse:
     base = seo.public_base_url(request)
-    return StreamingResponse(
-        _document(base),
-        media_type="application/xml",
-        headers={"Cache-Control": _CACHE},
-    )
+    parts = _parts()
+    return _xml(_index(base, parts) if parts > 1 else _document(base))
+
+
+@router.api_route("/sitemap-{part}.xml", methods=["GET", "HEAD"], include_in_schema=False)
+def sitemap_part(part: int, request: Request) -> StreamingResponse:
+    parts = _parts()
+    if parts == 1 or not 1 <= part <= parts:
+        raise HTTPException(status_code=404, detail="Not found.")
+    return _xml(_document(seo.public_base_url(request), part))
 
 
 # `Disallow: /api/` rather than `/api`: the trailing slash keeps it to the
@@ -201,14 +259,28 @@ def sitemap(request: Request) -> StreamingResponse:
 # as `other`), so this line is the second of two independent statements
 # rather than the only one -- and it is the one a crawler reads before it
 # ever fetches the page.
+# The pictures in the pages are served from under /api/, and an image search
+# or a link preview needs to fetch them.
 _ROBOTS = """User-agent: *
 Allow: /
+Allow: /api/public/assets/
+Allow: /api/public/site/assets/
 Disallow: /admin
 Disallow: /preview
 Disallow: /api/
 
 Sitemap: {base}/sitemap.xml
 """
+
+
+# The crawlers that collect text for language models, by the names their
+# operators publish. Only asked for with AI_CRAWLERS=off, and only a request:
+# one that ignores robots.txt has to be stopped at the proxy.
+_AI_CRAWLERS = (
+    "GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-User", "Claude-SearchBot", "anthropic-ai",
+    "Google-Extended", "Applebot-Extended", "PerplexityBot", "Perplexity-User", "CCBot", "Bytespider",
+    "Amazonbot", "meta-externalagent", "cohere-ai", "MistralAI-User", "DuckAssistBot", "Diffbot",
+)
 
 
 @router.api_route(
@@ -221,7 +293,8 @@ Sitemap: {base}/sitemap.xml
 )
 def robots(request: Request) -> PlainTextResponse:
     return PlainTextResponse(
-        _ROBOTS.format(base=seo.public_base_url(request)),
+        ("" if settings.ai_crawlers else "".join(f"User-agent: {name}\n" for name in _AI_CRAWLERS) + "Disallow: /\n\n")
+        + _ROBOTS.format(base=seo.public_base_url(request)),
         media_type="text/plain; charset=utf-8",
         headers={"Cache-Control": _CACHE},
     )

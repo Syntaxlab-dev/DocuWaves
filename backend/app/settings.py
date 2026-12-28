@@ -199,6 +199,15 @@ class Settings:
     # see), "off" = none, or a comma-separated list of origins.
     search_widget_origins: str = os.environ.get("SEARCH_WIDGET_ORIGINS", "*").strip()
 
+    # Where to report a security problem with this site: one or more e-mail
+    # addresses or https:// links, published at /.well-known/security.txt
+    # (RFC 9116). Blank = no such file.
+    security_contact: tuple[str, ...] = tuple(_list(os.environ.get("SECURITY_CONTACT", "")))
+    # Whether AI crawlers may read the site. "off" asks the known ones to stay
+    # away in robots.txt and switches off /llms.txt and /llms-full.txt
+    # (routers/discovery.py).
+    ai_crawlers: bool = os.environ.get("AI_CRAWLERS", "on").strip().lower() not in ("off", "0", "false", "no")
+
     # A public demo (services/demo.py, deploy/demo/): the login below is shown
     # on the sign-in page, and what a visitor could misuse is switched off.
     demo_mode: bool = os.environ.get("DEMO_MODE", "").strip().lower() in ("1", "true", "yes", "on")

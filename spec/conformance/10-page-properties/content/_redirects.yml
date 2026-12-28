@@ -1,0 +1,4 @@
+paths:
+  /docs/install.html: /p/guide/pages/right
+  /wiki/*: https://example.com/*
+  /wrong: //example.com
