@@ -115,7 +115,8 @@ test("search finds it", async ({ page }) => {
   await quick.getByRole("button", { name: /All results/ }).click();
   await expect(page.getByRole("heading", { name: "Search results" })).toBeVisible();
   const hit = page.getByRole("link", { name: /Installing the widget/ });
-  await expect(hit).toHaveAttribute("href", "/p/handbook/pages/installing-the-widget");
+  // The word stands in a section, and the hit leads there.
+  await expect(hit).toHaveAttribute("href", "/p/handbook/pages/installing-the-widget#checking-it-works");
   await expect(hit.locator("mark").first()).toBeVisible();
 
   // Narrowed to the project, and widened again in one click.
