@@ -242,6 +242,8 @@ export function TokenRow({ token, onRevoke }: { token: ApiToken; onRevoke: () =>
   const write = token.scope === "write" || token.scope === "sync";
   // Compared as dates, matching the backend: a token expires at the END of
   // its expiry day, so today's date is still valid.
+  // Two weeks, as the backend's e-mail and the diagnostics count (WARN_DAYS).
+  const soon = typeof token.days_left === "number" && token.days_left >= 0 && token.days_left <= 14;
   const expired = Boolean(token.expires_at) && token.expires_at < new Date().toISOString().slice(0, 10);
 
   return (
@@ -266,6 +268,13 @@ export function TokenRow({ token, onRevoke }: { token: ApiToken; onRevoke: () =>
             ? t("admin.tokenExpired")
             : `${t("admin.tokenExpiresOn")} ${token.expires_at}`}
       </span>
+      {soon && (
+        <span className="rounded-full bg-[var(--warning-soft)] px-2 py-0.5 text-xs text-[var(--ink)]">
+          {token.days_left === 0
+            ? t("admin.tokenLastDay")
+            : t("admin.tokenDaysLeft").replace("{n}", String(token.days_left))}
+        </span>
+      )}
       <span className="text-xs text-[var(--muted)]">
         {t("admin.tokenLastUsed")}:{" "}
         {token.last_used_at ? token.last_used_at.slice(0, 16).replace("T", " ") : t("admin.tokenNeverUsed")}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Languages } from "lucide-react";
-import { ApiError, api, type Category, type Page, type Project, type ProjectNav, type VersionInfo } from "@/lib/api";
+import { ApiError, api, wantsPassword, type Category, type Page, type Project, type ProjectNav, type VersionInfo } from "@/lib/api";
 import { Breadcrumb } from "@/components/Breadcrumb";
 import { MarkdownView } from "@/components/MarkdownView";
 import { PageFeedback } from "@/components/PageFeedback";
@@ -11,6 +11,7 @@ import { PageMenu, comparableVersions } from "@/components/PageMenu";
 import { PassageLink } from "@/components/PassageLink";
 import { PageNotices, StatusBadge } from "@/components/PageStatus";
 import { PrintLinks } from "@/components/PrintLinks";
+import { ProjectPassword } from "@/components/ProjectPassword";
 import { ReadAloud } from "@/components/ReadAloud";
 import { VersionChanges } from "@/components/VersionChanges";
 import { PrintSource } from "@/components/PrintSource";
@@ -22,6 +23,7 @@ import { FeedLink } from "@/components/FeedLink";
 import { TableOfContents } from "@/components/TableOfContents";
 import { collectHeadings } from "@/lib/headings";
 import { formatIsoDate } from "@/lib/dates";
+import { useCountedView } from "@/lib/pageViews";
 import { readingTime } from "@/lib/reading";
 import { useProjectNav, type NavStatus } from "@/lib/nav";
 import { useI18n } from "@/lib/i18n";
@@ -95,6 +97,8 @@ export function PublicPage() {
       })
       .catch((error) => {
         if (!current) return;
+        // The tree is refused in the same way, and that decides what is shown.
+        if (wantsPassword(error)) return;
         setPageStatus(error instanceof ApiError && error.status === 404 ? "notfound" : "failed");
       });
     return () => {
@@ -132,6 +136,8 @@ export function PublicPage() {
     if (readEntry) recordRead(readEntry);
   }, [readEntry]);
 
+  useCountedView(readEntry ? data?.project.slug : undefined, data?.page.slug, data?.page.language ?? "");
+
   const headings = useMemo(() => (data ? collectHeadings(data.page.markdown_content) : []), [data]);
 
   useEffect(() => {
@@ -142,6 +148,7 @@ export function PublicPage() {
     document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView();
   }, [data, hash]);
 
+  if (navStatus === "locked") return <ProjectPassword projectSlug={projectSlug ?? ""} />;
   if (pageStatus === "notfound" || navStatus === "notfound") return <NotFound />;
   if (pageStatus === "failed" || navStatus === "failed")
     return <p className="mx-auto max-w-5xl px-4 py-8 text-[var(--muted)]">{t("common.error")}</p>;

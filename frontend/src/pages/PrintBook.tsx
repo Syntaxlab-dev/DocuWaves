@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Printer } from "lucide-react";
-import { api, ApiError, type Book } from "@/lib/api";
+import { api, ApiError, wantsPassword, type Book } from "@/lib/api";
 import { MarkdownView } from "@/components/MarkdownView";
+import { ProjectPassword } from "@/components/ProjectPassword";
 import { NotFound } from "@/components/NotFound";
 import { formatIsoDate } from "@/lib/dates";
 import { useI18n } from "@/lib/i18n";
@@ -37,7 +38,7 @@ export function PrintBook() {
   const { lang, path } = useContentLang();
   const { site } = useSite();
   const [book, setBook] = useState<Book | null>(null);
-  const [status, setStatus] = useState<"loading" | "ready" | "notfound" | "failed">("loading");
+  const [status, setStatus] = useState<"loading" | "ready" | "notfound" | "locked" | "failed">("loading");
   const [finished, setFinished] = useState(false);
   const body = useRef<HTMLDivElement>(null);
 
@@ -55,7 +56,7 @@ export function PrintBook() {
         setBook(data);
         setStatus("ready");
       })
-      .catch((error) => current && setStatus(error instanceof ApiError && error.status === 404 ? "notfound" : "failed"));
+      .catch((error) => current && setStatus(wantsPassword(error) ? "locked" : error instanceof ApiError && error.status === 404 ? "notfound" : "failed"));
     return () => {
       current = false;
     };
@@ -77,6 +78,7 @@ export function PrintBook() {
     return () => window.clearInterval(timer);
   }, [status, book]);
 
+  if (status === "locked") return <ProjectPassword projectSlug={projectSlug ?? ""} />;
   if (status === "notfound") return <NotFound />;
   if (status === "failed") return <p className="mx-auto max-w-3xl px-4 py-8 text-[var(--muted)]">{t("common.error")}</p>;
   if (!book) return <p className="mx-auto max-w-3xl px-4 py-8 text-[var(--muted)]">{t("common.loading")}</p>;

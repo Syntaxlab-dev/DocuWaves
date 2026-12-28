@@ -10,6 +10,7 @@ import {
   Palette,
   Search,
   ScrollText,
+  Send,
   SpellCheck,
   Stethoscope,
   Trash2,
@@ -37,6 +38,7 @@ export const ADMIN_PANELS = [
   "account",
   "diagnostics",
   "log",
+  "webhooks",
   "settings",
 ] as const;
 export type AdminPanel = (typeof ADMIN_PANELS)[number];
@@ -114,6 +116,7 @@ export function useAreas(isAdmin: boolean, canWrite: boolean): { work: Area[]; s
       areas: isAdmin
         ? [
             area("diagnostics", t("diag.title"), Stethoscope, t("settings.diagnostics")),
+            area("webhooks", t("webhooks.title"), Send, t("settings.webhooks")),
             area("log", t("adminLog.title"), ScrollText, t("settings.log")),
           ]
         : [],

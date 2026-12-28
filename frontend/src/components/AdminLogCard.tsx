@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Download } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
@@ -45,7 +46,15 @@ export function AdminLogCard() {
 
   return (
     <>
-      <PageHeader title={t("adminLog.title")} description={t("adminLog.intro")} />
+      <PageHeader title={t("adminLog.title")} description={t("adminLog.intro")}>
+        {entries && entries.length > 0 && (
+          <Button variant="outline" size="sm" asChild>
+            <a href={api.adminLogCsvUrl()} download>
+              <Download className="h-3.5 w-3.5" /> {t("adminLog.csv")}
+            </a>
+          </Button>
+        )}
+      </PageHeader>
     <Card className="mb-4">
       <CardContent className="pt-5">
         {entries === null && <p className="text-sm text-[var(--muted)]">{t("common.loading")}</p>}

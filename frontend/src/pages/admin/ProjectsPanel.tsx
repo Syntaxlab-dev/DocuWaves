@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { RowActions } from "./RowActions";
 import { askConfirm } from "@/components/ConfirmDialog";
 import { Input } from "@/components/ui/input";
+import { ProjectPasswordField } from "@/components/ProjectPassword";
 import { PrivateBadge } from "@/components/PrivateBadge";
 import { api, ApiError, type Asset, type Project } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -249,6 +250,7 @@ export function ProjectForm({ project, onDone }: { project: Project | null; onDo
           {t("admin.visibilityPrivate")}
         </label>
         {isPrivate && <p className="text-xs text-[var(--muted)]">{t("admin.visibilityHint")}</p>}
+        {isPrivate && project?.private && <ProjectPasswordField project={project} />}
         {isPrivate && publicRepo !== null && (
           <div className="rounded-md border border-[color-mix(in_srgb,var(--danger)_40%,transparent)] bg-[var(--danger-soft)] p-2 text-xs text-[var(--danger)]" role="alert">
             <p>{t("admin.publicRepoWarning").replace("{remote}", publicRepo)}</p>
