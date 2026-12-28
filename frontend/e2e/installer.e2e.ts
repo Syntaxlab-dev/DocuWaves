@@ -46,7 +46,7 @@ test("from the installer's link to the first page", async ({ page }) => {
   await next.click();
 
   // A content remote needs a working key; the address is turned into SSH.
-  await page.getByLabel("Also push to a Git repository").check();
+  await page.getByLabel("Also push to GitHub, GitLab or another service").check();
   await page.getByLabel("Address of the repository").fill("https://github.com/docuwaves-example/docs");
   await page.getByRole("button", { name: "Create key" }).click();
   await expect(page.getByText(/^ssh-ed25519 /)).toBeVisible();
@@ -58,22 +58,37 @@ test("from the installer's link to the first page", async ({ page }) => {
   await accessible();
   await next.click();
   await expect(page.getByText("Test the connection before you continue.")).toBeVisible();
-  await page.getByLabel("Only on this server").check();
+  // Or a Git server of one's own, installed along with DocuWaves.
+  await page.getByLabel("Also in my own Git server").check();
+  await expect(page.getByText("on port 3000")).toBeVisible();
+  await accessible();
   await next.click();
 
   await expect(page.getByRole("heading", { name: "Backups and updates" })).toBeVisible();
   await accessible();
-  // A reload carries on where it was.
+  // A reload carries on where it was, or at the content step when that one
+  // has something to check again.
   await page.reload();
+  await expect(page.getByRole("heading", { name: "Keep a copy of your content?" })).toBeVisible();
+  await expect(page.getByLabel("Also in my own Git server")).toBeChecked();
+  await next.click();
   await expect(page.getByRole("heading", { name: "Backups and updates" })).toBeVisible();
   await next.click();
   await expect(page.getByRole("heading", { name: "Ready to install" })).toBeVisible();
+  await expect(page.getByText("On this server, with Forgejo")).toBeVisible();
   await accessible();
   await page.getByRole("button", { name: "Install now" }).click();
 
   // The installer works, the wizard hands its port to Caddy, and the page
   // finds DocuWaves behind the same address.
-  await expect(page.getByRole("heading", { name: "DocuWaves is running" })).toBeVisible({ timeout: 150_000 });
+  await expect(page.getByRole("heading", { name: "DocuWaves is running" })).toBeVisible({ timeout: 240_000 });
+  await expect(page.getByText("Forgejo is ready, too")).toBeVisible();
+  await accessible();
+  await page.screenshot({ path: test.info().outputPath("done.png") });
+  const forgejo = await page.context().newPage();
+  await forgejo.goto((await page.getByRole("link", { name: /:3000$/ }).getAttribute("href")) ?? "");
+  await expect(forgejo.locator("input[name=user_name]")).toBeVisible();
+  await forgejo.close();
   expect(leaks).toEqual([]);
   watching = false;
   await page.getByRole("link", { name: "Create my account" }).click();

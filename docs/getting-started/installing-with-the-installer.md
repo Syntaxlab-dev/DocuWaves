@@ -36,7 +36,7 @@ sudo sh install.sh
 
 1. **Your server.** What the installer found: system, Docker, memory, disk space and whether ports 80 and 443 are free.
 2. **Address.** Your own domain with HTTPS, the server's IP address for now, or behind a web server that is already there. A domain is checked right away: if its DNS record is missing or leads elsewhere, the wizard shows which record to create.
-3. **Content.** On this server only, or also pushed to a Git repository. For that the wizard creates a key; you add it to the repository as a deploy key with write access, and test the connection.
+3. **Content.** On this server only, also in a Git server of your own, or also pushed to GitHub, GitLab or another service. Your own Git server is Forgejo, which the installer sets up and connects; see [Forgejo on the same server](/p/docuwaves/pages/forgejo-on-the-same-server). For another service the wizard creates a key; you add it to the repository as a deploy key with write access, and test the connection.
 4. **Backups and updates.** The nightly backup, and whether to follow stable releases or the latest state.
 5. **Install.** A summary, then the progress. When DocuWaves answers at its address, the page says so.
 
@@ -68,6 +68,7 @@ Everything lives in one directory, `/opt/docuwaves`:
 | `data/` | Your documentation (the content repository), the database and the session secret |
 | `backups/` | Daily backups; the newest seven are kept |
 | `caddy/` | Caddy's certificates |
+| `forgejo.yml`, `forgejo/` | Forgejo and its data, if you chose it |
 
 Outside of it:
 
@@ -101,6 +102,8 @@ curl -fsSL https://get.docuwaves.app | sudo sh -s -- --domain docs.example.com -
 | `--listen ADDR:PORT` | With `--no-proxy`: listen somewhere else, e.g. `0.0.0.0:8091` |
 | `--repo-url URL` | A Git remote for the content. For `https://`, the token is asked for, hidden, or read from `DOCUWAVES_REPO_TOKEN` |
 | `--repo-ssh-key FILE` | The private deploy key for a `git@…` or `ssh://` remote |
+| `--forgejo` | Install Forgejo too, a Git server of your own, and push the content there. See [Forgejo on the same server](/p/docuwaves/pages/forgejo-on-the-same-server) |
+| `--git-domain NAME` | The domain for Forgejo, e.g. `git.example.com`. Without it, Forgejo is on port 3000 |
 | `--channel NAME` | Which images updates follow: `stable` (default), `latest`, or a version such as `1.2` |
 | `--dir PATH` | Install somewhere other than `/opt/docuwaves` |
 | `--no-backup-timer` | No nightly backup |

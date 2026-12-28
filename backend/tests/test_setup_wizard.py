@@ -95,7 +95,7 @@ def test_the_answers_are_written_once(wizard):
     body = {"mode": "domain", "domain": "https://Docs.Example.com/", "channel": "stable", "backup": True}
     assert call(wizard, "/api/install", body) == (200, {"ok": True})
     assert (wizard.dir / "answers").read_text() == (
-        "MODE=domain\nDOMAIN=docs.example.com\nREPO_URL=\nCHANNEL=stable\nBACKUP=1\n"
+        "MODE=domain\nDOMAIN=docs.example.com\nREPO_URL=\nFORGEJO=0\nGIT_DOMAIN=\nCHANNEL=stable\nBACKUP=1\n"
     )
     assert call(wizard, "/api/install", {"mode": "http"}) == (400, {"error": "already_started"})
     assert call(wizard, "/api/state", {})[1]["answers"]["MODE"] == "domain"
@@ -138,6 +138,24 @@ def test_what_is_not_a_repository(raw):
 def test_a_remote_needs_its_key():
     with pytest.raises(server.Refused, match="key_missing"):
         server.clean_answers({"mode": "http", "repo": "git@github.com:a/b.git"}, has_key=False)
+
+
+def test_forgejo_next_to_docuwaves():
+    def answers(**body):
+        given = server.clean_answers({"forgejo": True, **body}, has_key=True)
+        return given["FORGEJO"], given["GIT_DOMAIN"]
+
+    assert answers(mode="domain", domain="docs.example.com", git_domain="https://Git.Example.com/") == ("1", "git.example.com")
+    # Without a domain for DocuWaves there is none for Forgejo either: a port.
+    assert answers(mode="http", git_domain="git.example.com") == ("1", "")
+    assert answers(mode="proxy") == ("1", "")
+    for wrong, body in (
+        ("domain_invalid", {"mode": "domain", "domain": "docs.example.com"}),
+        ("git_domain_same", {"mode": "domain", "domain": "docs.example.com", "git_domain": "docs.example.com"}),
+        ("repo_invalid", {"mode": "http", "repo": "git@github.com:a/b.git"}),
+    ):
+        with pytest.raises(server.Refused, match=wrong):
+            answers(**body)
 
 
 @pytest.mark.skipif(not shutil.which("ssh-keygen"), reason="needs ssh-keygen (it is in the image)")

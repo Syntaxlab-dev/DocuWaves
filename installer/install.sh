@@ -28,6 +28,10 @@
 #   --repo-ssh-key FILE  the private key for a git@/ssh:// remote
 #                        (for https://, the token is asked for, or read from
 #                        the DOCUWAVES_REPO_TOKEN environment variable)
+#   --forgejo            install Forgejo too, a Git server of your own, and push
+#                        the content there (instead of --repo-url)
+#   --git-domain NAME    the domain Forgejo gets, e.g. git.example.com (implies
+#                        --forgejo; without it, Forgejo is on port 3000)
 #   --channel NAME       stable (default), latest, or a version like 1.2
 #   --dir PATH           install somewhere other than /opt/docuwaves
 #   --no-backup-timer    no daily backup
@@ -52,6 +56,9 @@ LISTEN=127.0.0.1:8091
 REPO_URL=""
 REPO_KEY_FILE=""
 REPO_TOKEN="${DOCUWAVES_REPO_TOKEN:-}"
+FORGEJO=0
+GIT_DOMAIN=""
+FORGEJO_PASSWORD=""
 BACKUP_TIMER=1
 OFFSITE=0
 YES=0
@@ -61,6 +68,8 @@ WEB=ask
 WEB_PORT=""
 REGISTRY_IMAGE=ghcr.io/syntaxlab-dev/docuwaves
 CLI_IN_IMAGE=/usr/share/docuwaves/docuwaves
+# The same as in the docuwaves command, which does everything else about it.
+FORGEJO_IMAGE=codeberg.org/forgejo/forgejo:15
 
 if [ -t 1 ]; then
   BOLD=$(printf '\033[1m') DIM=$(printf '\033[2m') RED=$(printf '\033[31m')
@@ -251,6 +260,10 @@ wizard_ask() {
     printf '%s' "$REPO_URL" | grep -Eq '^(git@|ssh://)[A-Za-z0-9._~:/@-]+$' || die "The wizard sent an unusable repository address."
     REPO_KEY_FILE="$WIZ/deploy_key"
   fi
+  if [ "$(wizard_answer FORGEJO)" = 1 ]; then
+    FORGEJO=1 # its domain is checked below, like one from the options
+    GIT_DOMAIN=$(wizard_answer GIT_DOMAIN)
+  fi
   case $(wizard_answer CHANNEL) in
     latest) _channel=latest ;;
     *) _channel=stable ;;
@@ -373,6 +386,8 @@ while [ $# -gt 0 ]; do
     --listen) need_value "$1" "${2:-}"; LISTEN=$2; shift ;;
     --repo-url) need_value "$1" "${2:-}"; REPO_URL=$2; shift ;;
     --repo-ssh-key) need_value "$1" "${2:-}"; REPO_KEY_FILE=$2; shift ;;
+    --forgejo) FORGEJO=1 ;;
+    --git-domain) need_value "$1" "${2:-}"; GIT_DOMAIN=$2; FORGEJO=1; shift ;;
     --channel) need_value "$1" "${2:-}"; CHANNEL=$2; CHANNEL_SET=1; shift ;;
     --dir) need_value "$1" "${2:-}"; DIR=$2; shift ;;
     --image) need_value "$1" "${2:-}"; IMAGE=$2; CHANNEL_SET=1; shift ;;
@@ -494,8 +509,8 @@ if [ -e "$DIR/.unfinished" ]; then
     die "DocuWaves is already installed in $DIR and running. To update it: docuwaves update"
   fi
   say "An earlier installation in $DIR did not finish; starting over. $DIR/data is kept."
-  docker compose --project-directory "$DIR" -f "$DIR/compose.yml" down >/dev/null 2>&1 || true
-  rm -f "$DIR/compose.yml" "$DIR/.env" "$DIR/Caddyfile"
+  docker compose --project-directory "$DIR" -f "$DIR/compose.yml" down --remove-orphans >/dev/null 2>&1 || true
+  rm -f "$DIR/compose.yml" "$DIR/forgejo.yml" "$DIR/.env" "$DIR/Caddyfile"
 fi
 
 # What the docuwaves command needs besides Docker. Any server has these;
@@ -529,7 +544,7 @@ BUSY=${BUSY# }
 # options is asked for the rest in the terminal.
 if [ "$WEB" = ask ]; then
   WEB=no
-  if can_ask && [ "$PROXY$DOMAIN_SET" = 10 ] && [ -z "$REPO_URL" ]; then
+  if can_ask && [ "$PROXY$DOMAIN_SET$FORGEJO" = 100 ] && [ -z "$REPO_URL" ]; then
     step "How would you like to set it up?"
     say "  1  In the browser, step by step (recommended)"
     say "  2  Here in the terminal"
@@ -580,11 +595,43 @@ if [ -n "$DOMAIN" ]; then
   fi
 fi
 
-if [ -z "$REPO_URL" ] && can_ask; then
-  step "Where should the content be pushed? (optional)"
-  say "DocuWaves keeps your documentation in a Git repository on this server. A remote"
-  say "(GitHub, GitLab, Forgejo, ...) gives it a second copy. Empty = local only; you can add one later."
-  ask REPO_URL "Git remote URL:" ""
+if [ "$FORGEJO" = 0 ] && [ -z "$REPO_URL" ] && can_ask; then
+  step "Where should your content be kept?"
+  say "DocuWaves keeps your documentation in a Git repository on this server."
+  say "  1  Only there (recommended to start with; the others can be added later)"
+  say "  2  Also in a Git server of your own: installs Forgejo here, connected and ready"
+  say "  3  Also in a repository at GitHub, GitLab or another Git service"
+  content_choice=1
+  ask content_choice "Your choice:" 1
+  case $content_choice in
+    2*)
+      FORGEJO=1
+      if [ "$PROXY" = 0 ]; then
+        say "The domain your web server will forward to Forgejo. Empty = none yet."
+        ask GIT_DOMAIN "Domain for Forgejo (e.g. git.example.com):" ""
+      elif [ -n "$DOMAIN" ]; then
+        say "Forgejo needs a domain of its own that also points at this server."
+        # docs.example.com -> git.example.com, but example.co.uk -> git.example.co.uk
+        _git_domain=git.$DOMAIN
+        case $DOMAIN in docs.*.* | doc.*.* | doku.*.* | wiki.*.* | help.*.* | docuwaves.*.*) _git_domain=git.${DOMAIN#*.} ;; esac
+        ask GIT_DOMAIN "Domain for Forgejo:" "$_git_domain"
+      else
+        say "${DIM}Without a domain, Forgejo will be on port 3000. Add one later: docuwaves forgejo domain git.example.com${RESET}"
+      fi
+      ;;
+    3*) ask REPO_URL "Git remote URL:" "" ;;
+  esac
+fi
+if [ "$FORGEJO" = 1 ]; then
+  [ -z "$REPO_URL" ] || die "--forgejo and --repo-url exclude each other: DocuWaves pushes to one repository."
+  GIT_DOMAIN=$(printf '%s' "$GIT_DOMAIN" | sed 's#^https\{0,1\}://##; s#/.*$##')
+  if [ -n "$GIT_DOMAIN" ]; then
+    printf '%s' "$GIT_DOMAIN" | grep -Eq '^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$' || die "$GIT_DOMAIN does not look like a domain name."
+    [ "$GIT_DOMAIN" != "$DOMAIN" ] || die "Forgejo needs a domain of its own, for example git.example.com."
+    if [ "$PROXY" = 1 ] && ! getent ahosts "$GIT_DOMAIN" >/dev/null 2>&1; then
+      warn "$GIT_DOMAIN does not resolve yet. The certificate is fetched once it points at this server -- nothing else to do then."
+    fi
+  fi
 fi
 if [ -n "$REPO_URL" ]; then
   case $REPO_URL in
@@ -618,6 +665,15 @@ if [ -n "$WIZ" ] && [ "$PROXY" = 1 ]; then
   # gone for a moment. If it fails here, the start below tries again.
   pull_image caddy:2 2>/dev/null || true
 fi
+if [ "$FORGEJO" = 1 ]; then
+  if docker image inspect "$FORGEJO_IMAGE" >/dev/null 2>&1 && [ "${DOCUWAVES_SKIP_PULL:-0}" = 1 ]; then
+    :
+  else
+    step "Getting Forgejo ($FORGEJO_IMAGE)"
+    # If that fails, the docuwaves command below tries Forgejo's mirror.
+    if pull_image "$FORGEJO_IMAGE"; then ok "Downloaded"; fi
+  fi
+fi
 wizard_progress image "done"
 
 # ---- files ----
@@ -637,7 +693,7 @@ BASE_URL=""
 {
   say "# DocuWaves settings, written by the installer on $(date -u +%Y-%m-%d)."
   say "# Every setting: https://docs.docuwaves.app/p/docuwaves/pages/environment-variables"
-  say "# After a change: docker compose -f $DIR/compose.yml up -d   (a restart is not enough)"
+  say "# After a change: cd $DIR && docker compose up -d   (a restart is not enough)"
   say ""
   say "# The image updates follow -- change it with: docuwaves channel"
   say "DOCUWAVES_IMAGE=$IMAGE"
@@ -777,10 +833,32 @@ EOF
   ok "Daily backup at 03:30 (7 kept, in $DIR/backups)"
 fi
 
+# ---- Forgejo ----
+
+# Before DocuWaves starts, so that its very first start finds the remote.
+# Without Forgejo the documentation still works, so a failure here does not
+# stop the installation.
+if [ "$FORGEJO" = 1 ]; then
+  step "Setting up Forgejo"
+  wizard_progress files "done"
+  wizard_progress forgejo running
+  FORGEJO_PASSWORD=$(head -c 32 /dev/urandom | base64 | tr -d '/+=\n' | head -c 24)
+  if [ -n "$GIT_DOMAIN" ]; then set -- "$GIT_DOMAIN"; else set --; fi
+  if FORGEJO_PASSWORD="$FORGEJO_PASSWORD" docuwaves forgejo install "$@"; then
+    # The page builds the link: it knows the address this server is reached by.
+    wizard_progress forgejo "done $(sed -n 's/^FORGEJO_LISTEN=.*://p' "$DIR/.env")"
+  else
+    FORGEJO=failed
+    wizard_progress forgejo skipped
+    warn "Forgejo could not be set up. The installation goes on without it; try again later with: docuwaves forgejo install $GIT_DOMAIN"
+  fi
+fi
+
 # ---- start ----
 
 start() {
-  docker compose --project-directory "$DIR" -f "$DIR/compose.yml" up -d --quiet-pull "$@" 2>&1 |
+  if [ -f "$DIR/forgejo.yml" ]; then set -- -f "$DIR/forgejo.yml" up -d --quiet-pull "$@"; else set -- up -d --quiet-pull "$@"; fi
+  docker compose --project-directory "$DIR" -f "$DIR/compose.yml" "$@" 2>&1 |
     grep -v -E '^ *$| (Pulling|Pulled|Creating|Created|Starting|Started|Running|Waiting|Healthy) *$' || true
 }
 
@@ -833,6 +911,22 @@ ${GREEN}${BOLD}DocuWaves is installed.${RESET}
   Off-site     docuwaves offsite setup   ${DIM}(backups to S3 or SFTP as well, encrypted)${RESET}
   Docs         https://docs.docuwaves.app/p/docuwaves/pages/installing-with-the-installer
 EOF
+if [ "$FORGEJO" = 1 ]; then
+  forgejo_url=$(sed -n 's/^FORGEJO_URL=//p' "$DIR/.env")
+  say ""
+  say "${GREEN}${BOLD}Forgejo is installed, too.${RESET} DocuWaves pushes every change to it."
+  say ""
+  say "  Open         ${BOLD}$forgejo_url${RESET}"
+  say "  Account      docuwaves"
+  say "  Password     ${BOLD}$FORGEJO_PASSWORD${RESET}"
+  say "               ${DIM}Keep it: it is shown only now. A new one: docuwaves forgejo password${RESET}"
+  forgejo_listen=$(sed -n 's/^FORGEJO_LISTEN=//p' "$DIR/.env")
+  if [ "$PROXY" = 0 ]; then
+    say "  Listens on   $forgejo_listen ${DIM}(forward your web server to it as well)${RESET}"
+  elif [ -n "$forgejo_listen" ]; then
+    say "  Port         ${forgejo_listen##*:} ${DIM}must be open in your provider's firewall${RESET}"
+  fi
+fi
 if [ "$OFFSITE" = 1 ]; then
   say ""
   if [ -r /dev/tty ]; then

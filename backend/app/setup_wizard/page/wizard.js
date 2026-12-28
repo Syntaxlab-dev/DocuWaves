@@ -38,7 +38,13 @@ const TEXT = {
     "content.title": "Keep a copy of your content?",
     "content.lead": "DocuWaves stores every page as a file in a Git repository on this server. It can also push each change to GitHub, GitLab or another Git service.",
     "content.local": "Only on this server", "content.localText": "Nothing to set up. You can add a remote later.",
-    "content.remote": "Also push to a Git repository", "content.remoteText": "A second copy elsewhere. Create an empty repository first, private if your docs are.",
+    "content.forgejo": "Also in my own Git server", "content.forgejoText": "Installs Forgejo on this server and connects it: browse files, see every change, work on them with others. No account anywhere needed.",
+    "content.gitLabel": "Domain for Forgejo", "content.gitLabelOptional": "Domain for Forgejo (optional)",
+    "content.gitHint": "A second name that leads to this server, next to the one for your docs.",
+    "content.gitPort": "Forgejo will be at this server's IP address on port 3000. Open that port in your provider's firewall.",
+    "content.forgejoSame": "It is on the same server, so it does not replace a backup elsewhere.",
+    "content.forgejoMemory": "This server has less than 1 GB of memory. That is tight for DocuWaves and Forgejo together.",
+    "content.remote": "Also push to GitHub, GitLab or another service", "content.remoteText": "A second copy elsewhere. Create an empty repository first, private if your docs are.",
     "content.label": "Address of the repository", "content.makeKey": "Create key",
     "content.how1": "Copy this key. It gives DocuWaves access to this one repository only.",
     "content.how2": "Add it to the repository as a deploy key, with write access.",
@@ -59,10 +65,10 @@ const TEXT = {
     "care.updateNote": "Updates only happen when you run docuwaves update. It makes a backup first and goes back if something fails.",
     "review.title": "Ready to install", "review.lead": "Check your choices. The installation takes a few minutes.",
     "review.address": "Address", "review.httpOnly": "The server's IP address, without HTTPS", "review.proxy": "Behind your web server",
-    "review.content": "Content", "review.local": "On this server only", "review.backup": "Nightly backup", "review.on": "On", "review.off": "Off",
+    "review.content": "Content", "review.local": "On this server only", "review.forgejo": "On this server, with Forgejo", "review.backup": "Nightly backup", "review.on": "On", "review.off": "Off",
     "review.channel": "Version", "review.install": "Install now", "review.uncheckedDomain": "The domain does not lead here yet. The site opens once its DNS entry works.",
     "run.title": "Installing DocuWaves", "run.lead": "You can leave this page open and watch, or come back later.",
-    "run.image": "Download", "run.files": "Save settings", "run.start": "Start DocuWaves", "run.open": "Open the address",
+    "run.image": "Download", "run.files": "Save settings", "run.forgejo": "Set up Forgejo", "run.start": "Start DocuWaves", "run.open": "Open the address",
     "run.failed": "The installation stopped", "run.failedHow": "The terminal shows the details. Once that is fixed, start the installer again there.",
     "run.slow": "The address does not answer yet",
     "run.slowDomain": "Check that {domain} leads to this server and that ports 80 and 443 are open in your provider's firewall. This page keeps trying.",
@@ -70,10 +76,14 @@ const TEXT = {
     "run.openAnyway": "Open it anyway",
     "done.title": "DocuWaves is running", "done.lead": "One thing is left: your administrator account. The setup code is filled in for you.",
     "done.open": "Create my account",
+    "done.forgejo": "Forgejo is ready, too", "done.forgejoHow": "Its account is docuwaves; the password is in the terminal, where the installer has finished.",
+    "done.forgejoProxy": "Forgejo listens on {listen}. Forward its domain there in the same way. Its account is docuwaves; the password is in the terminal.",
+    "done.forgejoFailed": "Forgejo could not be set up", "done.forgejoFailedHow": "DocuWaves works without it. The terminal shows the reason. Try again there with: docuwaves forgejo install {domain}",
     "proxy.title": "DocuWaves is running. Now connect your web server",
     "proxy.lead": "DocuWaves listens on {listen}. Let your web server forward to it:",
     "proxy.after": "Then open the address and create your account.", "proxy.noDomain": "Then open /admin#setup={code} at the address you chose.",
     "error.domain_invalid": "That does not look like a domain. Example: docs.example.com",
+    "error.git_domain_same": "Your docs already use this name. Forgejo needs one of its own, for example git.example.com",
     "error.repo_invalid": "That does not look like a repository. Example: https://github.com/name/docs",
     "error.already_started": "The installation is already running.",
     "error.lost": "The connection to the installer is gone. Is it still running in the terminal?",
@@ -111,7 +121,13 @@ const TEXT = {
     "content.title": "Eine Kopie deiner Inhalte?",
     "content.lead": "DocuWaves speichert jede Seite als Datei in einem Git-Repository auf diesem Server. Jede Änderung kann zusätzlich zu GitHub, GitLab oder einem anderen Git-Dienst gehen.",
     "content.local": "Nur auf diesem Server", "content.localText": "Nichts einzurichten. Ein Git-Dienst lässt sich später ergänzen.",
-    "content.remote": "Zusätzlich in ein Git-Repository", "content.remoteText": "Eine zweite Kopie an einem anderen Ort. Lege vorher ein leeres Repository an, privat, wenn deine Doku privat ist.",
+    "content.forgejo": "Zusätzlich in meinem eigenen Git-Server", "content.forgejoText": "Installiert Forgejo auf diesem Server und verbindet es: Dateien ansehen, jede Änderung nachvollziehen, gemeinsam daran arbeiten. Du brauchst nirgends ein Konto.",
+    "content.gitLabel": "Domain für Forgejo", "content.gitLabelOptional": "Domain für Forgejo (optional)",
+    "content.gitHint": "Ein zweiter Name, der zu diesem Server führt, neben dem für deine Doku.",
+    "content.gitPort": "Forgejo ist dann über die IP-Adresse dieses Servers auf Port 3000 erreichbar. Öffne den Port in der Firewall deines Anbieters.",
+    "content.forgejoSame": "Es läuft auf demselben Server und ersetzt deshalb kein Backup an einem anderen Ort.",
+    "content.forgejoMemory": "Dieser Server hat weniger als 1 GB Arbeitsspeicher. Das ist knapp für DocuWaves und Forgejo zusammen.",
+    "content.remote": "Zusätzlich zu GitHub, GitLab oder einem anderen Dienst", "content.remoteText": "Eine zweite Kopie an einem anderen Ort. Lege vorher ein leeres Repository an, privat, wenn deine Doku privat ist.",
     "content.label": "Adresse des Repositorys", "content.makeKey": "Schlüssel erstellen",
     "content.how1": "Kopiere diesen Schlüssel. Er gibt DocuWaves nur Zugriff auf dieses eine Repository.",
     "content.how2": "Trage ihn im Repository als Deploy-Key ein, mit Schreibrecht.",
@@ -132,10 +148,10 @@ const TEXT = {
     "care.updateNote": "Updates kommen nur, wenn du docuwaves update ausführst. Vorher wird gesichert, und bei Problemen geht es zurück zur alten Version.",
     "review.title": "Bereit zur Installation", "review.lead": "Prüfe deine Auswahl. Die Installation dauert ein paar Minuten.",
     "review.address": "Adresse", "review.httpOnly": "IP-Adresse des Servers, ohne HTTPS", "review.proxy": "Hinter deinem Webserver",
-    "review.content": "Inhalte", "review.local": "Nur auf diesem Server", "review.backup": "Nächtliches Backup", "review.on": "An", "review.off": "Aus",
+    "review.content": "Inhalte", "review.local": "Nur auf diesem Server", "review.forgejo": "Auf diesem Server, mit Forgejo", "review.backup": "Nächtliches Backup", "review.on": "An", "review.off": "Aus",
     "review.channel": "Version", "review.install": "Jetzt installieren", "review.uncheckedDomain": "Die Domain führt noch nicht hierher. Die Seite öffnet sich, sobald der DNS-Eintrag funktioniert.",
     "run.title": "DocuWaves wird installiert", "run.lead": "Du kannst hier zusehen oder später zurückkommen.",
-    "run.image": "Herunterladen", "run.files": "Einstellungen speichern", "run.start": "DocuWaves starten", "run.open": "Adresse öffnen",
+    "run.image": "Herunterladen", "run.files": "Einstellungen speichern", "run.forgejo": "Forgejo einrichten", "run.start": "DocuWaves starten", "run.open": "Adresse öffnen",
     "run.failed": "Die Installation wurde abgebrochen", "run.failedHow": "Im Terminal stehen die Details. Starte den Installer dort neu, sobald das behoben ist.",
     "run.slow": "Die Adresse antwortet noch nicht",
     "run.slowDomain": "Prüfe, ob {domain} zu diesem Server führt und ob die Ports 80 und 443 in der Firewall deines Anbieters offen sind. Diese Seite versucht es weiter.",
@@ -143,10 +159,14 @@ const TEXT = {
     "run.openAnyway": "Trotzdem öffnen",
     "done.title": "DocuWaves läuft", "done.lead": "Es fehlt nur noch dein Administrator-Konto. Der Einrichtungscode ist schon eingetragen.",
     "done.open": "Konto anlegen",
+    "done.forgejo": "Forgejo ist auch bereit", "done.forgejoHow": "Das Konto heißt docuwaves. Das Passwort steht im Terminal, wo der Installer fertig ist.",
+    "done.forgejoProxy": "Forgejo lauscht auf {listen}. Leite seine Domain genauso dorthin weiter. Das Konto heißt docuwaves, das Passwort steht im Terminal.",
+    "done.forgejoFailed": "Forgejo konnte nicht eingerichtet werden", "done.forgejoFailedHow": "DocuWaves läuft auch ohne. Der Grund steht im Terminal. Versuche es dort noch einmal mit: docuwaves forgejo install {domain}",
     "proxy.title": "DocuWaves läuft. Verbinde jetzt deinen Webserver",
     "proxy.lead": "DocuWaves lauscht auf {listen}. Dein Webserver leitet dorthin weiter:",
     "proxy.after": "Öffne danach die Adresse und lege dein Konto an.", "proxy.noDomain": "Öffne danach /admin#setup={code} unter deiner Adresse.",
     "error.domain_invalid": "Das sieht nicht wie eine Domain aus. Beispiel: docs.example.com",
+    "error.git_domain_same": "Diesen Namen nutzt schon deine Doku. Forgejo braucht einen eigenen, zum Beispiel git.example.com",
     "error.repo_invalid": "Das sieht nicht wie ein Repository aus. Beispiel: https://github.com/name/docs",
     "error.already_started": "Die Installation läuft bereits.",
     "error.lost": "Die Verbindung zum Installer ist weg. Läuft er noch im Terminal?",
@@ -309,8 +329,9 @@ let facts = {};
 let instanceId = "";
 let running = null; // the answers, once the installation has started
 let redraw = () => {};
-let state = { step: 0, mode: "domain", domain: "", remote: false, repo: "", backup: true, channel: "stable" };
+let state = { step: 0, mode: "domain", domain: "", keep: "local", gitDomain: "", repo: "", backup: true, channel: "stable" };
 let domainCheck = null; // {kind, title, text} for state.domain
+let gitCheck = null;    // the same for state.gitDomain
 let repoKey = null;     // {repo, public_key, key_page}
 let repoCheck = null;   // {ok, ...} for state.repo
 
@@ -428,11 +449,12 @@ const SCREENS = {
   },
 
   content(focus = true) {
-    const pick = (remote) => () => {
-      state.remote = remote;
+    const pick = (keep) => () => {
+      state.keep = keep;
+      if (keep === "forgejo" && !state.gitDomain && state.mode === "domain") state.gitDomain = gitNameFor(state.domain);
       remember();
       SCREENS.content(false);
-      main.querySelector(`input[value="${remote ? "remote" : "local"}"]`).focus();
+      main.querySelector(`input[value="${keep}"]`).focus();
     };
     const result = el("div", { "aria-live": "polite" });
     const fail = (error) => result.replaceChildren(note("bad", "", errorText(error), "alert"));
@@ -470,14 +492,16 @@ const SCREENS = {
         button.textContent = t("content.test");
       }
     }
+    const git = forgejoFields();
     const tested = repoCheck && (repoCheck.ok
       ? note("ok", "", t(repoCheck.empty ? "content.ok" : "content.okFull"))
       : note("bad", t(`repo.${repoCheck.reason}`), repoCheck.detail));
     show("content.title", t("content.lead"), [
       el("fieldset", { class: "choices", "aria-label": t("content.title") },
-        choice({ name: "remote", value: "local", checked: !state.remote, onchange: pick(false), title: t("content.local"), text: t("content.localText") }),
-        choice({ name: "remote", value: "remote", checked: state.remote, onchange: pick(true), title: t("content.remote"), text: t("content.remoteText") })),
-      state.remote ? el("div", { class: "field" },
+        ["local", "forgejo", "remote"].map((keep) =>
+          choice({ name: "keep", value: keep, checked: state.keep === keep, onchange: pick(keep), title: t(`content.${keep}`), text: t(`content.${keep}Text`) }))),
+      state.keep === "forgejo" ? git.body : null,
+      state.keep === "remote" ? el("div", { class: "field" },
         el("label", { for: "repo" }, t("content.label")),
         el("div", { class: "row" }, input, repoKey ? null : el("button", { type: "button", class: "btn", onclick: () => input.value.trim() && makeKey() }, t("content.makeKey"))),
         repoKey ? el("ol", { class: "how" },
@@ -486,8 +510,9 @@ const SCREENS = {
             repoKey.key_page ? el("a", { class: "btn small", href: repoKey.key_page, target: "_blank", rel: "noreferrer" }, t("content.openKeyPage")) : null),
           el("li", {}, el("p", {}, t("content.how3")), el("button", { type: "button", id: "test", class: "btn small", onclick: test }, t("content.test")))) : null,
         result, tested) : null,
-    ], [backButton(), primary(t("next"), () => {
-      if (state.remote && !repoCheck?.ok) { result.replaceChildren(note("warn", "", t("content.needTest"), "alert")); return; }
+    ], [backButton(), primary(t("next"), async () => {
+      if (state.keep === "forgejo" && !(await git.ready())) return;
+      if (state.keep === "remote" && !repoCheck?.ok) { result.replaceChildren(note("warn", "", t("content.needTest"), "alert")); return; }
       go(1);
     })], focus);
   },
@@ -509,9 +534,10 @@ const SCREENS = {
     const address = state.mode === "domain" ? `https://${state.domain}`
       : state.mode === "http" ? t("review.httpOnly")
         : t("review.proxy") + (state.domain ? `: https://${state.domain}` : "");
+    const gitDomain = state.keep === "forgejo" && state.mode !== "http" ? state.gitDomain : "";
     const rows = [
       ["address", address],
-      ["content", state.remote ? state.repo : t("review.local")],
+      ["content", state.keep === "remote" ? state.repo : state.keep === "forgejo" ? t("review.forgejo") + (gitDomain ? `: https://${gitDomain}` : "") : t("review.local")],
       ["backup", t(state.backup && facts.BACKUP_TIMER !== "0" ? "review.on" : "review.off")],
       ["channel", t(`care.${state.channel}`)],
     ];
@@ -519,7 +545,7 @@ const SCREENS = {
     const install = primary(t("review.install"), async () => {
       install.disabled = true;
       try {
-        await call("/api/install", { mode: state.mode, domain: state.domain, repo: state.remote ? state.repo : "", channel: state.channel, backup: state.backup });
+        await call("/api/install", { mode: state.mode, domain: state.domain, repo: state.keep === "remote" ? state.repo : "", forgejo: state.keep === "forgejo", git_domain: gitDomain, channel: state.channel, backup: state.backup });
       } catch (error) {
         if (error.message !== "already_started") {
           result.replaceChildren(note("bad", "", errorText(error), "alert"));
@@ -536,6 +562,53 @@ const SCREENS = {
     ], [backButton(), install]);
   },
 };
+
+/** docs.example.com -> git.example.com, but example.co.uk -> git.example.co.uk */
+const gitNameFor = (domain) => `git.${domain.replace(/^(docs?|doku|wiki|help|docuwaves)\.(?=[^.]+\.)/, "")}`;
+
+/** What the content step asks when Forgejo is chosen: its domain, where
+ *  DocuWaves has one too. ready() says whether the page may move on. */
+function forgejoFields() {
+  const notes = [Number(facts.MEM_MB || 0) && Number(facts.MEM_MB) < 900 ? note("warn", "", t("content.forgejoMemory")) : null,
+    el("p", { class: "hint note" }, t("content.forgejoSame"))];
+  if (state.mode === "http") return { body: el("div", {}, note("", "", t("content.gitPort")), notes), ready: async () => true };
+
+  const needed = state.mode === "domain";
+  const result = el("div", { "aria-live": "polite" }, gitCheck ? note(gitCheck.kind, gitCheck.title, gitCheck.text) : null);
+  const input = el("input", {
+    type: "text", id: "git-domain", placeholder: "git.example.com", autocomplete: "off", autocapitalize: "none", spellcheck: "false",
+    oninput: () => { state.gitDomain = input.value; gitCheck = null; remember(); result.replaceChildren(); },
+    onkeydown: (event) => { if (event.key === "Enter") check(); },
+  });
+  input.value = state.gitDomain;
+  async function check() {
+    const asked = input.value;
+    try {
+      if (asked.trim().toLowerCase() === state.domain) throw new Error("git_domain_same");
+      result.replaceChildren(note("", "", t("address.checking", { domain: asked.trim() })));
+      const found = needed ? await lookAt(asked)
+        : { domain: (await call("/api/check-domain", { domain: asked, via: location.hostname })).domain, kind: "ok" };
+      if (state.gitDomain !== asked) return false; // edited meanwhile
+      state.gitDomain = input.value = found.domain;
+      remember();
+      if (found.domain === state.domain) throw new Error("git_domain_same");
+      gitCheck = needed ? found : null;
+      result.replaceChildren(needed ? note(found.kind, found.title, found.text) : "");
+      return found.kind === "ok";
+    } catch (error) {
+      result.replaceChildren(note("bad", "", errorText(error), "alert"));
+      return false;
+    }
+  }
+  return {
+    body: el("div", { class: "field" },
+      el("label", { for: "git-domain" }, t(needed ? "content.gitLabel" : "content.gitLabelOptional")),
+      el("div", { class: "row" }, input, needed ? el("button", { type: "button", class: "btn", onclick: check }, t("address.check")) : null),
+      needed ? el("p", { class: "hint" }, t("content.gitHint")) : null, result, notes),
+    // As with the first domain: looked at once, and a second click goes on.
+    ready: async () => (!needed && !input.value.trim()) || Boolean(gitCheck) || check(),
+  };
+}
 
 /** What DNS says about a domain, and whether this browser gets to the
  *  wizard through it (only possible while the wizard is on port 80). */
@@ -569,7 +642,7 @@ function siteAddress() {
 async function follow() {
   let progress = {};
   let failures = 0;
-  const tasks = () => ["image", "files", "start", ...(running?.MODE === "proxy" ? [] : ["open"])];
+  const tasks = () => ["image", "files", ...(running?.FORGEJO === "1" ? ["forgejo"] : []), "start", ...(running?.MODE === "proxy" ? [] : ["open"])];
   let slow = false;
   redraw = (focus = false) => {
     drawRail();
@@ -577,7 +650,7 @@ async function follow() {
     show("run.title", t("run.lead"), [
       el("ul", { class: "tasks" }, tasks().map((task) => {
         const status = progress[task]?.state || "";
-        return el("li", { class: status }, el("span", { class: "mark", "aria-hidden": "true" }, { done: "✓", failed: "!" }[status] || ""), t(`run.${task}`),
+        return el("li", { class: status }, el("span", { class: "mark", "aria-hidden": "true" }, { done: "✓", failed: "!", skipped: "!" }[status] || ""), t(`run.${task}`),
           status === "running" && progress[task].text ? el("span", { class: "hint" }, progress[task].text) : null);
       })),
       failed ? el("div", { class: "note bad", role: "alert" }, el("strong", {}, t("run.failed")), failed.text ? el("p", {}, failed.text) : null, el("p", {}, t("run.failedHow"))) : null,
@@ -608,7 +681,7 @@ async function follow() {
     if (progress.start?.state === "done" || (progress.start && failures > 8)) break;
     await sleep(1200);
   }
-  if (running.MODE === "proxy") { finished(true); return; }
+  if (running.MODE === "proxy") { finished(true, progress.forgejo); return; }
 
   progress.open = { state: "running", text: "" };
   redraw();
@@ -618,7 +691,7 @@ async function follow() {
     if (!slow && Date.now() - since > 90_000) { slow = true; redraw(); }
     await sleep(2000);
   }
-  finished(false);
+  finished(false, progress.forgejo);
 }
 
 async function answers(address) {
@@ -631,12 +704,24 @@ async function answers(address) {
   } catch { return false; }
 }
 
-function finished(behindProxy) {
+/** How it went with Forgejo, for the last page. `task` is its line of the
+ *  progress; the text is the port, where it has one. */
+function forgejoResult(task) {
+  if (!task) return null;
+  const domain = running.GIT_DOMAIN;
+  if (task.state !== "done") return note("warn", t("done.forgejoFailed"), t("done.forgejoFailedHow", { domain }));
+  if (running.MODE === "proxy") return note("ok", t("done.forgejo"), t("done.forgejoProxy", { listen: `${(facts.LISTEN || "127.0.0.1").split(":")[0]}:${task.text}` }));
+  const address = domain ? `https://${domain}` : `http://${location.hostname}:${task.text}`;
+  return el("div", { class: "note ok" }, el("strong", {}, t("done.forgejo")),
+    el("p", {}, el("a", { href: address, target: "_blank", rel: "noreferrer" }, address)), el("p", {}, t("done.forgejoHow")));
+}
+
+function finished(behindProxy, forgejo) {
   const address = siteAddress();
   const open = address ? [el("a", { class: "btn primary", href: `${address}/admin#setup=${code}` }, t("done.open"))] : [];
   redraw = (focus = false) => {
     drawRail();
-    if (!behindProxy) { show("done.title", t("done.lead"), [note("ok", address, "")], open, focus); return; }
+    if (!behindProxy) { show("done.title", t("done.lead"), [note("ok", address, ""), forgejoResult(forgejo)], open, focus); return; }
     const listen = facts.LISTEN || "127.0.0.1:8091";
     const name = running.DOMAIN || "docs.example.com";
     const snippets = {
@@ -646,6 +731,7 @@ function finished(behindProxy) {
     };
     show("proxy.title", t("proxy.lead", { listen }), [
       Object.entries(snippets).map(([server, text]) => [el("h2", {}, server), el("pre", { tabindex: "0" }, text), copyButton(text)]),
+      forgejoResult(forgejo),
       el("p", { class: "note" }, address ? t("proxy.after") : t("proxy.noDomain", { code })),
     ], open, focus);
   };
@@ -686,7 +772,7 @@ for (const button of document.querySelectorAll("[data-lang]")) {
   button.addEventListener("click", () => {
     lang = button.dataset.lang;
     sessionStorage.setItem("docuwaves-setup-lang", lang);
-    domainCheck = null; // its text is in the other language
+    domainCheck = gitCheck = null; // its text is in the other language
     drawRail();
     redraw();
     button.focus();
@@ -698,7 +784,7 @@ try {
   state = { ...state, ...JSON.parse(sessionStorage.getItem("docuwaves-setup") || "{}") };
 } catch { /* start from the beginning */ }
 // The checks are not kept across a reload, so go back to the step they are on.
-if (state.step > 2 && state.remote) state.step = 2;
+if (state.step > 2 && state.keep !== "local") state.step = 2;
 code = location.hash.slice(1);
 if (code) begin();
 else askCode(false);

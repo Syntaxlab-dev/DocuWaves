@@ -15,6 +15,7 @@ docuwaves offsite [setup|test|list]  copy every backup to S3 or SFTP as well
 docuwaves reset-password <user>   set an account's password
 docuwaves users                   list the accounts
 docuwaves domain <name>           switch to a domain with HTTPS
+docuwaves forgejo [install|…]     a Git server of your own next to it
 docuwaves channel [name]          which images updates follow
 docuwaves logs                    follow the logs
 docuwaves uninstall               remove it
@@ -64,6 +65,7 @@ The archive contains:
 | `database.sqlite` | The database, copied consistently while the instance kept running (accounts, API tokens, reader votes, …) |
 | `content.bundle` | The content repository's whole history as one Git bundle. You can clone from it with `git clone content.bundle`, without DocuWaves |
 | `.env`, `compose.yml`, `Caddyfile` | The configuration |
+| `forgejo/`, `forgejo.sqlite`, `forgejo.yml` | Forgejo with its repositories and accounts, if it is installed |
 | `BACKUP-INFO` | When the archive was made, and from which version |
 
 > [!WARNING]
@@ -133,11 +135,20 @@ Serves the instance on that domain with an HTTPS certificate from Let's Encrypt,
 
 On an installation made with `--no-proxy`, there is no Caddy to configure. Change the domain in your own proxy, and `PUBLIC_BASE_URL` in `.env`.
 
+## forgejo
+
+```bash
+sudo docuwaves forgejo install git.example.com
+```
+
+Installs Forgejo, a Git server of your own, next to DocuWaves and pushes the content there. `docuwaves forgejo` alone shows whether it runs; `domain`, `password` and `remove` change it. See [Forgejo on the same server](/p/docuwaves/pages/forgejo-on-the-same-server).
+
 ## logs
 
 ```bash
 sudo docuwaves logs           # DocuWaves
 sudo docuwaves logs caddy     # the proxy, e.g. for certificate problems
+sudo docuwaves logs forgejo   # the Git server, if there is one
 ```
 
 ## uninstall
