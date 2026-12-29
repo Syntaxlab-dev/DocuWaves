@@ -5,6 +5,6 @@ pytest==9.2.0
 # Several tests at once: `python -m pytest -n auto`.
 pytest-xdist==3.9.0
 # FastAPI/Starlette's TestClient -- the end-to-end tests drive the real app.
-httpx2==2.16.2
+httpx2==2.18.2
 # The linter CI runs (`ruff check .`, configured in ruff.toml).
-ruff==0.17.6
+ruff==0.17.8
