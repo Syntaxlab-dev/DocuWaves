@@ -153,7 +153,7 @@ Effort: **S** up to a day, **M** two to five days, **L** more than a week.
 
 ## v3.0: found, written, read, run
 
-In progress. More than 100 features and 50 improvements, in seven packages.
+Done. More than 100 features and 50 improvements, in seven packages.
 
 ### A new face, and simpler to use
 

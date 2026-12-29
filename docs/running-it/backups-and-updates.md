@@ -141,6 +141,23 @@ A failed pull at that moment does not stop the start: the clone is on the persis
 
 Nothing in an update touches your content repository. If an update goes badly, roll the image back; the documentation is untouched, because it was never in the image.
 
+### From 2.x to 3.0
+
+An ordinary update: there is nothing to convert, and existing pages and
+addresses stay as they are. Worth knowing beforehand:
+
+- **The first start reads all content once more**, because the index has new
+  columns. On a large repository that takes a little longer than usual.
+- **It looks different.** Readers and authors get a new design. A colour of
+  your own under Branding stays; without one, the accent is now the blue of
+  the logo. If you use custom CSS, look at the site after the update.
+- **AI crawlers**: `/llms.txt`, `/llms-full.txt` and every page as Markdown
+  are new and list only what anonymous readers can see. `AI_CRAWLERS=off`
+  switches the two `llms` files off and asks the known crawlers to stay away.
+- **Counting stays off.** Page views (`PAGE_VIEWS`) and statistics of
+  successful searches (`SEARCH_STATS`) start only when you switch them on.
+- **The admin area no longer opens inside a frame** of another site.
+
 ## About the image and its rebuilds
 
 The published image is rebuilt weekly with no code change. Most of what a container scan reports lives in the Debian userland of the base image rather than in this project's own dependencies, and those findings only clear when the image is built again after Debian publishes fixes. Without a scheduled rebuild, an image sits unchanged for as long as nobody pushes, quietly accumulating everything that was patched upstream in the meantime.
