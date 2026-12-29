@@ -146,6 +146,8 @@ tests that.
 1. The pages that describe a not-yet-released feature carry
    `published: false`. Set it to `true` in the same pull request that
    prepares the release, and link them from the existing pages.
+   Notes written by hand go into `.github/release-notes/v1.2.0.md`; the
+   release page shows them above the list of pull requests.
 2. Merge that pull request, then tag the merge commit:
    ```bash
    git tag -a v1.2.0 -m "DocuWaves 1.2.0" && git push origin v1.2.0
