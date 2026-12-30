@@ -40,6 +40,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -85,18 +86,27 @@ jobs:
           if [ -n "$KNOWN_HOSTS" ]; then
             printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           else
-            ssh-keyscan -H "$HOST" > ~/.ssh/known_hosts 2>/dev/null
+            # One key type, so one connection: a scan of all types opens
+            # several at once, which a firewall that limits new SSH
+            # connections answers by dropping the ones after it.
+            for try in 1 2 3; do
+              ssh-keyscan -T 15 -t ed25519 "$HOST" > ~/.ssh/known_hosts 2>/dev/null || true
+              [ -s ~/.ssh/known_hosts ] && break
+              echo "The server's SSH port did not answer (try $try)."
+              sleep 35
+            done
           fi
           # --delete keeps the server identical to website/, except for what
           # the server owns itself: the README here, and anything the panel
           # or Let's Encrypt keeps in the document root.
           chown=()
           if [ -n "$OWNER" ]; then chown=(--chown="$OWNER"); fi
-          rsync -rlptvz --delete "${chown[@]}" \
+          # A connection that hangs ends after a minute instead of never.
+          rsync -rlptvz --timeout=60 --delete "${chown[@]}" \
             --exclude README.md \
             --exclude '.well-known/' \
             --exclude '.htaccess' \
-            -e "ssh -i ~/.ssh/website -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" \
+            -e "ssh -i ~/.ssh/website -o BatchMode=yes -o ConnectTimeout=20 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" \
             website/ "$USER@$HOST:${DEST:+$DEST/}"
 
       - name: Check the live site
