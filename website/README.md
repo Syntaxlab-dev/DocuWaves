@@ -1,8 +1,8 @@
 # docuwaves.app
 
-The source of the landing page at <https://docuwaves.app>. It is one static
-HTML file with its CSS inlined, a handful of images, and no build step:
-what is in this folder is exactly what the web server serves.
+The source of the landing page at <https://docuwaves.app>: two HTML files
+(English and German), one stylesheet, one small script, fonts and images.
+There is no build step: what is in this folder is what the web server serves.
 
 The user documentation at <https://docs.docuwaves.app> is something else —
 that is a DocuWaves instance, and its source is [`docs/`](../docs/).
@@ -11,12 +11,13 @@ that is a DocuWaves instance, and its source is [`docs/`](../docs/).
 
 | Path | What it is |
 |---|---|
-| `index.html` | The page. Styles are inline, the only script is the copy button |
-| `de/index.html` | The same page in German, at `/de/`. Same styles and images; the two link to each other (`hreflang`) |
+| `index.html`, `de/index.html` | The page in English, at `/`, and in German, at `/de/` |
+| `site.css`, `site.js` | Shared by both. The script moves the waterline and adds the copy buttons; without it the page is complete |
+| `fonts/` | Gabarito (headings), Figtree (text) and JetBrains Mono (code), Latin subset, SIL Open Font Licence (`OFL.txt`). Served from here, never from a font service |
 | `favicon.svg`, `apple-touch-icon.png` | Browser and home-screen icons |
 | `img/logo.svg`, `img/logo-light.svg`, `img/mark.svg` | The logo for dark and light backgrounds, and the mark alone. `favicon.svg` is the simplified mark for small sizes. The wordmark is Montserrat (SIL Open Font Licence), converted to paths |
-| `img/og.png` | 1200×630 link-preview image (Open Graph / Twitter card) |
-| `img/*.webp` | Screenshots of the reader and the admin |
+| `img/og-en.png`, `img/og-de.png` | 1200×630 link-preview images |
+| `img/*-en.webp`, `img/*-de.webp` | Screenshots of DocuWaves, one set per language |
 | `robots.txt`, `sitemap.xml` | For search engines |
 
 ## Previewing
@@ -57,18 +58,30 @@ still be this one (the panel writes a `Disallow: /` version when a site is
 created), and `sitemap.xml`'s `<lastmod>` should be the date of the last
 content change.
 
+## The idea
+
+The page is a cross-section of the sea. Above the waterline is what readers
+see, below it what it is made of: the example page at the top turns into its
+Markdown file, and the sections go deeper, down to Git and to the sea floor,
+where the installation is. One custom property, `--lvl`, holds the height of
+the water; the sea, the boat, the buoy and the lower half of the example page
+follow it.
+
+Both halves of the example page are lists of `.row`s with the same heights
+(`--h`). When you change a row in one half, change its partner too, or the
+Markdown no longer lines up with what it produces.
+
 ## Two languages
 
-`index.html` (English, at `/`) and `de/index.html` (German, at `/de/`) are
-the same page. A change to one belongs in the other in the same commit: the
-CSS block is identical and can be copied over whole, the text is translated.
-Both carry `<link rel="alternate" hreflang>` for each other, and
-`sitemap.xml` lists both.
+A change to one page belongs in the other in the same commit: same structure,
+translated text. Both carry `<link rel="alternate" hreflang>` for each other,
+and `sitemap.xml` lists both. After a change to `site.css` or `site.js`,
+raise the `?v=` in both pages, so browsers fetch the new file.
 
 ## Updating the screenshots
 
-`reader-home`, `editor`, `content-tree` and `theme` are the same files as
-the README's, in [`.github/screenshots/`](../.github/screenshots/); copy
-them over when those are retaken. `tokens.webp` is the API tokens panel of
-a fresh instance. Keep the `width`/`height` on each `<img>` in step with
-the file, so the page does not jump while images load.
+`page`, `dark`, `editor` and `quality` are 1280×860 windows at double
+resolution, scaled to 1920×1290; `wizard` is the card of the setup wizard,
+1400×902. Take each in English and in German. Keep the `width`/`height` on
+each `<img>` in step with the file, so the page does not jump while images
+load.

@@ -3,562 +3,250 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DocuWaves — self-hosted documentation that lives in Git</title>
-<meta name="description" content="A self-hosted documentation site whose content is Markdown files in a Git repository. Every save is a commit. Visual editor, roles and approvals, imports from Confluence and Notion, and an MCP endpoint for AI assistants. Open source, MIT.">
+<title>DocuWaves: self-hosted documentation with Git underneath</title>
+<meta name="description" content="An open source documentation site for your own server. Readers get a fast, searchable site, authors write in the browser, and every page is a Markdown file in your Git repository. MIT licence.">
 <link rel="canonical" href="https://docuwaves.app/">
 <link rel="alternate" hreflang="en" href="https://docuwaves.app/">
 <link rel="alternate" hreflang="de" href="https://docuwaves.app/de/">
 <link rel="alternate" hreflang="x-default" href="https://docuwaves.app/">
-
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<meta name="theme-color" content="#0b1324">
-
+<meta name="theme-color" content="#c9f6e9">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="DocuWaves">
+<meta property="og:locale" content="en_GB">
 <meta property="og:url" content="https://docuwaves.app/">
-<meta property="og:title" content="DocuWaves — self-hosted documentation that lives in Git">
-<meta property="og:description" content="Content is Markdown files in a Git repository, and every save is a commit. An AI assistant can write through an MCP endpoint, attributed to its token. Open source, MIT.">
-<meta property="og:image" content="https://docuwaves.app/img/og.png">
+<meta property="og:title" content="DocuWaves: self-hosted documentation with Git underneath">
+<meta property="og:description" content="An open source documentation site for your own server. Readers get a fast, searchable site, authors write in the browser, and every page is a Markdown file in your Git repository. MIT licence.">
+<meta property="og:image" content="https://docuwaves.app/img/og-en.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The DocuWaves logo above the line: your documentation lives in Git, not in a database.">
-
+<meta property="og:image:alt" content="A page of documentation, half above the water as a finished page and half below it as a Markdown file.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="DocuWaves — self-hosted documentation that lives in Git">
-<meta name="twitter:description" content="Content is Markdown files in a Git repository, and every save is a commit. An AI assistant can write through an MCP endpoint, attributed to its token. Open source, MIT.">
-<meta name="twitter:image" content="https://docuwaves.app/img/og.png">
-<meta name="twitter:image:alt" content="The DocuWaves logo above the line: your documentation lives in Git, not in a database.">
-
-<style>
-/* ---------- tokens ----------
-   Brand colours come from the logo (img/logo.svg): teal #3cf0c5 -> sky #1cb5f2
-   -> blue #2f6bff, with violet #7b5cff as the second wave. Text pairs are
-   chosen for WCAG AA: --ink on --bg 16:1, --muted on --bg 5.9:1, --on-dark on
-   --night 15:1, --on-dark-muted on --night 7.4:1, --link on --bg 5.0:1. */
-:root{
-  --bg:#ffffff;
-  --surface:#f4f7fb;
-  --line:#e2e8f0;
-  --ink:#0f1a2e;
-  --muted:#526075;
-  --link:#0a76b8;
-  --night:#0b1324;
-  --night-2:#121d35;
-  --night-line:#24314f;
-  --on-dark:#eef3fa;
-  --on-dark-muted:#a7b4c9;
-  --teal:#3cf0c5;
-  --sky:#1cb5f2;
-  --blue:#2f6bff;
-  --violet:#7b5cff;
-  --brand:linear-gradient(120deg,var(--teal),var(--sky) 45%,var(--blue) 80%,var(--violet));
-  --radius:16px;
-  --shadow:0 1px 2px rgba(15,26,46,.06),0 12px 32px -12px rgba(15,26,46,.18);
-  --wrap:1160px;
-  --font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
-}
-*{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--font);-webkit-font-smoothing:antialiased}
-img{max-width:100%;height:auto;display:block}
-a{color:var(--link);text-underline-offset:3px}
-a:hover{text-decoration-thickness:2px}
-:focus-visible{outline:3px solid var(--sky);outline-offset:3px;border-radius:6px}
-code{font-family:var(--mono);font-size:.88em;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:.05em .35em}
-h1,h2,h3{line-height:1.15;letter-spacing:-.02em;margin:0}
-h2{font-size:clamp(1.9rem,1.2rem + 2.4vw,2.8rem)}
-h3{font-size:1.1rem;letter-spacing:-.01em}
-p{margin:0}
-.wrap{max-width:var(--wrap);margin:0 auto;padding:0 24px}
-.skip{position:absolute;left:-999px;top:8px;background:#fff;color:var(--ink);padding:8px 12px;border-radius:8px;z-index:20}
-.skip:focus{left:8px}
-.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:.8rem;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--link)}
-.eyebrow::before{content:"";width:18px;height:3px;border-radius:3px;background:var(--brand)}
-.lead{font-size:1.15rem;color:var(--muted);max-width:62ch}
-.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:999px;font-weight:650;font-size:.98rem;text-decoration:none;transition:transform .15s ease,box-shadow .15s ease,background .15s ease}
-.btn:hover{transform:translateY(-1px)}
-.btn-primary{background:var(--brand);color:#06101f;box-shadow:0 8px 24px -10px rgba(28,181,242,.7)}
-.btn-ghost{color:var(--on-dark);border:1px solid var(--night-line);background:rgba(255,255,255,.03)}
-.btn-ghost:hover{background:rgba(255,255,255,.08)}
-.btn-dark{background:var(--ink);color:#fff}
-
-/* ---------- header ---------- */
-.top{position:sticky;top:0;z-index:10;background:rgba(11,19,36,.82);backdrop-filter:saturate(1.4) blur(12px);-webkit-backdrop-filter:saturate(1.4) blur(12px);border-bottom:1px solid rgba(255,255,255,.06)}
-.top .wrap{display:flex;align-items:center;justify-content:space-between;height:68px;gap:16px}
-.top .logo img{height:34px;width:auto}
-.top nav{display:flex;align-items:center;gap:6px}
-.top nav a{color:var(--on-dark-muted);text-decoration:none;font-size:.95rem;font-weight:550;padding:8px 12px;border-radius:999px}
-.top nav a:hover{color:var(--on-dark);background:rgba(255,255,255,.06)}
-.top nav .btn{color:#06101f;padding:9px 16px;margin-left:6px}
-.top nav .btn:hover{background:var(--brand);color:#06101f}
-@media (max-width:760px){.top nav .opt{display:none}.top .logo img{height:28px}}
-
-/* ---------- hero ---------- */
-.hero{position:relative;background:var(--night);color:var(--on-dark);overflow:hidden;padding:88px 0 0}
-.hero::before{content:"";position:absolute;inset:-30% -10% auto;height:120%;background:
-  radial-gradient(40% 50% at 20% 30%,rgba(60,240,197,.16),transparent 70%),
-  radial-gradient(45% 55% at 80% 20%,rgba(47,107,255,.22),transparent 70%),
-  radial-gradient(35% 40% at 60% 70%,rgba(123,92,255,.14),transparent 70%);pointer-events:none}
-.hero .waves{position:absolute;left:0;right:0;bottom:120px;width:100%;height:260px;opacity:.5;pointer-events:none}
-.hero .wrap{position:relative}
-.hero-copy{max-width:820px;margin:0 auto;text-align:center}
-.hero .eyebrow{color:var(--teal)}
-.hero h1{font-size:clamp(2.4rem,1.2rem + 4.6vw,4.4rem);letter-spacing:-.035em;margin:18px 0 22px}
-.hero h1 .grad{background:var(--brand);-webkit-background-clip:text;background-clip:text;color:transparent}
-.hero .lead{color:var(--on-dark-muted);margin:0 auto}
-.hero .lead strong{color:var(--on-dark)}
-.cta{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin:32px 0 28px}
-.install{max-width:620px;margin:0 auto;text-align:left;background:var(--night-2);border:1px solid var(--night-line);border-radius:14px;overflow:hidden}
-.install-head{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--night-line);font-size:.78rem;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--on-dark-muted)}
-.install pre{margin:0;padding:16px 18px;font:15px/1.5 var(--mono);color:var(--on-dark);overflow-x:auto}
-.install pre .p{color:var(--teal);user-select:none}
-.copy{font:inherit;font-size:.75rem;letter-spacing:.06em;text-transform:uppercase;color:var(--on-dark);background:transparent;border:1px solid var(--night-line);border-radius:999px;padding:4px 12px;cursor:pointer}
-.copy:hover{background:rgba(255,255,255,.08)}
-.install-note{max-width:620px;margin:14px auto 0;font-size:.9rem;color:var(--on-dark-muted)}
-.install-note a{color:var(--teal)}
-.hero code,.closing code{background:rgba(255,255,255,.06);border-color:var(--night-line);color:var(--on-dark)}
-.shot-hero{position:relative;margin:64px auto 0;max-width:1060px}
-.frame{background:#fff;border-radius:14px 14px 0 0;overflow:hidden;box-shadow:0 -10px 60px -10px rgba(28,181,242,.35),0 30px 80px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.12);border-bottom:0}
-.frame-bar{display:flex;align-items:center;gap:7px;height:36px;padding:0 14px;background:#eef2f7;border-bottom:1px solid var(--line)}
-.frame-bar i{width:11px;height:11px;border-radius:50%;background:#cfd8e3}
-.frame-bar span{margin-left:12px;flex:1;max-width:360px;height:20px;border-radius:6px;background:#fff;border:1px solid var(--line);font:12px/18px var(--font);color:var(--muted);padding:0 10px}
-
-/* ---------- facts ---------- */
-.facts{border-bottom:1px solid var(--line);background:var(--bg)}
-.facts ul{list-style:none;margin:0 auto;padding:22px 24px;max-width:var(--wrap);display:flex;flex-wrap:wrap;justify-content:center;gap:10px 28px;font-size:.95rem;font-weight:600;color:var(--muted)}
-.facts li{display:flex;align-items:center;gap:8px}
-.facts li::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--brand)}
-
-/* ---------- sections ---------- */
-section{padding:104px 0}
-.alt{background:var(--surface)}
-.head{max-width:720px;margin-bottom:48px}
-.head h2{margin:12px 0 16px}
-.center{text-align:center;margin-left:auto;margin-right:auto}
-.center .lead{margin:0 auto}
-
-.pillars{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
-.card{background:var(--bg);border:1px solid var(--line);border-radius:var(--radius);padding:28px;box-shadow:var(--shadow)}
-.alt .card{background:#fff}
-.card .ico{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(135deg,rgba(60,240,197,.18),rgba(47,107,255,.18));margin-bottom:18px}
-.card .ico svg{width:22px;height:22px;stroke:var(--blue)}
-.card h3{margin-bottom:8px}
-.card p{color:var(--muted);font-size:.98rem}
-@media (max-width:900px){.pillars{grid-template-columns:1fr}}
-
-.split{display:grid;grid-template-columns:1fr 1.15fr;gap:64px;align-items:center}
-.split.rev{grid-template-columns:1.15fr 1fr}
-.split.rev .media{order:-1}
-.split>*{min-width:0}
-.split h2{margin:12px 0 16px}
-h1,h2{overflow-wrap:break-word}
-.term,.install pre{max-width:100%}
-.ticks{list-style:none;padding:0;margin:28px 0 0;display:grid;gap:18px}
-.ticks li{position:relative;padding-left:34px}
-.ticks li::before{content:"";position:absolute;left:0;top:3px;width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,var(--teal),var(--blue))}
-.ticks li::after{content:"";position:absolute;left:7px;top:8px;width:8px;height:5px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg)}
-.ticks strong{display:block;margin-bottom:2px}
-.ticks span{color:var(--muted);font-size:.97rem}
-.media figure{margin:0}
-.media img{border-radius:14px;border:1px solid var(--line);box-shadow:var(--shadow);background:#fff}
-.media figcaption{margin-top:12px;font-size:.88rem;color:var(--muted)}
-@media (max-width:900px){.split,.split.rev{grid-template-columns:1fr;gap:36px}.split.rev .media{order:0}}
-
-.term{margin-top:24px;background:var(--night);color:var(--on-dark);border-radius:12px;padding:16px 18px;font:14px/1.7 var(--mono);overflow-x:auto}
-.term .c{color:#7f8ea8}
-
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
-.grid .card{padding:24px;box-shadow:none}
-@media (max-width:900px){.grid{grid-template-columns:1fr 1fr}}
-@media (max-width:600px){.grid{grid-template-columns:1fr}}
-
-/* the open format: dark band */
-.band{background:var(--night);color:var(--on-dark);position:relative;overflow:hidden}
-.band::before{content:"";position:absolute;inset:0;background:radial-gradient(40% 60% at 85% 20%,rgba(47,107,255,.25),transparent 70%),radial-gradient(35% 50% at 10% 90%,rgba(60,240,197,.14),transparent 70%)}
-.band .wrap{position:relative}
-.band .eyebrow{color:var(--teal)}
-.band .lead{color:var(--on-dark-muted)}
-.band .card{background:var(--night-2);border-color:var(--night-line);box-shadow:none}
-.band .card p{color:var(--on-dark-muted)}
-.band .card .ico{background:rgba(60,240,197,.12)}
-.band .card .ico svg{stroke:var(--teal)}
-.band a{color:var(--teal)}
-.band code{background:rgba(255,255,255,.06);border-color:var(--night-line);color:var(--on-dark)}
-
-.everyday{columns:3 280px;column-gap:40px;margin:0;padding:0;list-style:none}
-.everyday li{break-inside:avoid;padding:14px 0;border-top:1px solid var(--line)}
-.everyday strong{display:block;margin-bottom:2px}
-.everyday span{color:var(--muted);font-size:.95rem}
-
-.closing{background:var(--night);color:var(--on-dark);text-align:center;position:relative;overflow:hidden}
-.closing::before{content:"";position:absolute;inset:0;background:radial-gradient(50% 70% at 50% 0%,rgba(28,181,242,.22),transparent 70%)}
-.closing .wrap{position:relative}
-.closing .lead{color:var(--on-dark-muted);margin:16px auto 0}
-.closing .install{margin-top:36px}
-.closing .cta{margin-bottom:0}
-.closing a:not(.btn){color:var(--teal)}
-
-footer{background:#070d1a;color:var(--on-dark-muted);padding:64px 0 40px;font-size:.93rem}
-footer .cols{display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr;gap:32px}
-footer img{height:30px;width:auto;margin-bottom:16px}
-footer h3{color:var(--on-dark);font-size:.85rem;letter-spacing:.06em;text-transform:uppercase;margin-bottom:12px}
-footer ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-footer a{color:var(--on-dark-muted);text-decoration:none}
-footer a:hover{color:var(--on-dark);text-decoration:underline}
-footer .fine{margin-top:48px;padding-top:24px;border-top:1px solid var(--night-line);display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
-@media (max-width:800px){footer .cols{grid-template-columns:1fr 1fr}}
-@media (max-width:600px){section{padding:72px 0}.hero{padding-top:56px}}
-</style>
+<link rel="preload" href="/fonts/gabarito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/site.css?v=3.0">
 </head>
-<body>
+<body data-copy="Copy" data-copied="Copied">
 <a class="skip" href="#main">Skip to content</a>
 
 <header class="top">
   <div class="wrap">
-    <a class="logo" href="/" aria-label="DocuWaves home"><img src="/img/logo.svg" alt="DocuWaves" width="438" height="128"></a>
-    <nav aria-label="Main">
-      <a class="opt" href="#features">Features</a>
-      <a class="opt" href="https://docs.docuwaves.app/">Documentation</a>
-      <a class="opt" href="https://github.com/Syntaxlab-dev/DocuWaves">GitHub</a>
+    <a class="logo" href="/" aria-label="DocuWaves home"><img src="/img/logo-light.svg" alt="DocuWaves" width="590" height="128"></a>
+    <nav class="wide" aria-label="Main">
+      <a href="#features">Features</a>
+      <a href="#install">Installation</a>
+      <a href="https://docs.docuwaves.app/">Documentation</a>
+      <a href="https://github.com/Syntaxlab-dev/DocuWaves">GitHub</a>
       <a href="/de/" hreflang="de" lang="de">Deutsch</a>
-      <a class="btn btn-primary" href="#try">Install</a>
     </nav>
+    <details><summary>Menu</summary><nav aria-label="Main">
+      <a href="#features">Features</a>
+      <a href="#install">Installation</a>
+      <a href="https://docs.docuwaves.app/">Documentation</a>
+      <a href="https://github.com/Syntaxlab-dev/DocuWaves">GitHub</a>
+      <a href="/de/" hreflang="de" lang="de">Deutsch</a>
+    </nav></details>
   </div>
 </header>
 
 <main id="main">
-<section class="hero" aria-labelledby="hero-h">
-  <svg class="waves" viewBox="0 0 1440 260" preserveAspectRatio="none" aria-hidden="true" fill="none">
-    <defs><linearGradient id="hw" x1="0" x2="1"><stop offset="0" stop-color="#3cf0c5" stop-opacity="0"/><stop offset=".3" stop-color="#3cf0c5" stop-opacity=".5"/><stop offset=".7" stop-color="#2f6bff" stop-opacity=".5"/><stop offset="1" stop-color="#7b5cff" stop-opacity="0"/></linearGradient></defs>
-    <path d="M0 150 C240 60 420 230 720 140 S1200 40 1440 130" stroke="url(#hw)" stroke-width="2"/>
-    <path d="M0 190 C260 110 460 260 760 170 S1220 90 1440 170" stroke="url(#hw)" stroke-width="1.5"/>
-    <path d="M0 110 C200 40 400 180 700 100 S1180 10 1440 90" stroke="url(#hw)" stroke-width="1"/>
-  </svg>
-  <div class="wrap">
-    <div class="hero-copy">
-      <span class="eyebrow">Open source · self-hosted · MIT</span>
-      <h1 id="hero-h">Your documentation lives in <span class="grad">Git</span>, not in a database.</h1>
-      <p class="lead">DocuWaves is a documentation site you run yourself. Every project, category and page is a Markdown file in a Git repository you own, and <strong>every save in the browser editor is a commit</strong>. History, diffs, attribution and restore are simply the repository being there.</p>
-      <div class="cta">
-        <a class="btn btn-primary" href="#try">Install in a minute</a>
-        <a class="btn btn-ghost" href="https://demo.docuwaves.app/admin">Try the live demo</a>
-        <a class="btn btn-ghost" href="https://docs.docuwaves.app/">Read the documentation</a>
-      </div>
-      <div class="install">
-        <div class="install-head"><span id="install-label">Install on a Linux server</span></div>
-        <pre id="install-cmd"><span class="p" aria-hidden="true">$ </span>curl -fsSL https://get.docuwaves.app | sudo sh</pre>
-      </div>
-      <p class="install-note">Sets up DocuWaves behind Caddy with a Let's Encrypt certificate, nightly backups and the <code>docuwaves</code> command. Debian, Ubuntu, Rocky and Alma, on amd64 and arm64. <a href="https://github.com/Syntaxlab-dev/DocuWaves/blob/main/installer/install.sh">Read the script first</a> or <a href="#try">use Docker Compose</a>.</p>
+<div class="sky">
+<section class="hero wrap" aria-labelledby="hero-h">
+  <div class="copy">
+    <h1 id="hero-h"><span>Docs on the surface.</span> <span>Git underneath.</span></h1>
+    <p class="lead">DocuWaves is a documentation site for your own server. Readers get a fast, searchable site, authors write in the browser, and every page is a Markdown file in a Git repository that belongs to you.</p>
+    <div class="cta">
+      <a class="btn go" href="#install">Install</a>
+      <a class="btn" href="https://demo.docuwaves.app/admin">Try the live demo</a>
     </div>
-    <div class="shot-hero">
-      <div class="frame">
-        <div class="frame-bar" aria-hidden="true"><i></i><i></i><i></i><span>docs.example.com</span></div>
-        <img src="/img/reader-home.webp" width="1400" height="1549" alt="The home page of a published DocuWaves site: a large search field, category tiles with their top pages, and recently updated pages." style="aspect-ratio:1400/700;object-fit:cover;object-position:top">
-      </div>
+    <div class="cmdline">
+      <p>Installs on a Linux server with one command</p>
+      <div class="run"><code tabindex="0">curl -fsSL https://get.docuwaves.app | sudo sh</code></div>
+      <p class="new">Open source, MIT licence. <a href="https://github.com/Syntaxlab-dev/DocuWaves/releases/tag/v3.0.0">What is new in version 3.0</a></p>
     </div>
   </div>
-</section>
+  <div class="stage">
+    <div class="sun" aria-hidden="true"></div>
+    <div class="swell" aria-hidden="true"></div>
+    <svg class="boat" viewBox="0 0 140 90" aria-hidden="true"><path d="M70 4 106 58H34Z" fill="#fff"/><path d="M70 4 106 58H70Z" fill="#a9c4e4"/><path d="M4 42 34 58H106L136 42 112 88H28Z" fill="#fff"/><path d="M70 58H106L136 42 112 88H70Z" fill="#8fb0d8"/><path d="M34 58H106L70 70Z" fill="#6f95c6"/></svg>
+    <div class="sea" aria-hidden="true"></div>
+    <div class="sheet">
+      <div class="read">
+          <div class="bar">docs.example.com</div>
+          <div class="row" style="--h:52px"><span class="crumb">Harbor Gateway › Operations</span></div>
+          <div class="row" style="--h:52px"><span class="title">Restoring a backup</span></div>
+          <div class="row" style="--h:44px"><span class="crumb">1 min read, updated today</span></div>
+          <div class="row" style="--h:86px"><p>The gateway writes a backup every night. This page brings one back, on the same server or a new one.</p></div>
+          <div class="row" style="--h:88px"><div class="warn"><b>Warning</b>Stop it first. All routes are replaced.</div></div>
+          <div class="row" style="--h:64px"><span class="sub">Bring the backup back</span></div>
+          <div class="row" style="--h:144px"><ol class="steps"><li><i>1</i><span><b>Stop</b> the gateway</span></li><li><i>2</i><span><b>Unpack</b> the newest archive</span></li><li><i>3</i><span><b>Start</b> it and open the status page</span></li></ol></div>
+          <div class="row" style="--h:122px"><div class="cmd">docker compose stop gateway
+tar -xzf latest.tar.gz -C data/</div></div>
+      </div>
+      <div class="raw" aria-hidden="true">
+          <div class="bar">restore.md</div>
+          <div class="row" style="--h:52px"><s>---</s></div>
+          <div class="row" style="--h:52px"><span><b>title:</b> Restoring a backup</span></div>
+          <div class="row" style="--h:44px"><span><b>published:</b> true
+<s>---</s></span></div>
+          <div class="row wraps" style="--h:86px">The gateway writes a backup every night. This page brings one back, on the same server or a new one.</div>
+          <div class="row" style="--h:88px"><span><b>&gt; [!WARNING]</b>
+&gt; Stop it first. All routes are replaced.</span></div>
+          <div class="row" style="--h:64px"><b>## Bring the backup back</b></div>
+          <div class="row" style="--h:144px"><span><s>&lt;!-- steps --&gt;</s>
 
-<div class="facts" aria-label="At a glance">
-  <ul>
-    <li>MIT licence</li>
-    <li>One container</li>
-    <li>No telemetry</li>
-    <li>No CDN at runtime</li>
-    <li>No AI provider account</li>
-    <li>amd64 and arm64</li>
-  </ul>
+1. **Stop** the gateway
+2. **Unpack** the newest archive
+3. **Start** it and open the status page</span></div>
+          <div class="row" style="--h:122px"><span><s>```bash</s>
+docker compose stop gateway
+tar -xzf latest.tar.gz -C data/
+<s>```</s></span></div>
+      </div>
+    </div>
+    <p class="hint" hidden>Drag the waterline</p>
+    <div class="buoy" role="slider" tabindex="0" hidden aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-label="Waterline between the finished page and its Markdown file" data-text="% of the page above water"><svg viewBox="0 0 68 84" aria-hidden="true"><path d="M34 4v12" stroke="#071a38" stroke-width="4" stroke-linecap="round"/><circle cx="34" cy="5" r="5" fill="#ffe08c"/><path d="M26 16h16l8 30H18Z" fill="#ff7a45"/><path d="M34 16h8l8 30H34Z" fill="#e65c28"/><path d="M22.4 30h23.2l2.2 8H20.2Z" fill="#fff"/><path d="M34 30h11.6l2.2 8H34Z" fill="#dbe6f2"/><path d="M8 46h52q0 22-26 22T8 46Z" fill="#ff7a45"/><path d="M34 46h26q0 22-26 22Z" fill="#e65c28"/><path d="m29 55 5-4 5 4m-10 5 5 4 5-4" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    <p class="foot">content/harbor-gateway/operations/restore.md</p>
+  </div>
+</section>
 </div>
 
-<section id="features" aria-labelledby="why-h">
+<section class="water readers" id="features" aria-labelledby="read-h">
   <div class="wrap">
-    <div class="head center">
-      <span class="eyebrow">Why DocuWaves</span>
-      <h2 id="why-h">A docs site that keeps nothing to itself</h2>
-      <p class="lead">Your content is files in Git, readable without the app. The app is a fast way to write, review and publish them.</p>
+    <div class="duo">
+      <div>
+        <h2 id="read-h">A site people like to read</h2>
+        <p class="lead">Clear pages in light and dark, on a phone as on a wide screen. Search leads straight to the right section, also with a typo in it.</p>
+      </div>
+      <figure class="shot daynight"><img src="/img/page-en.webp" width="1920" height="1290" loading="lazy" alt="A documentation page with contents on the left, a warning box, numbered steps and a code block."><img src="/img/dark-en.webp" width="1920" height="1290" loading="lazy" alt="The same page in dark mode."></figure>
     </div>
-    <div class="pillars">
-      <article class="card">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M6 8.5v7M8.3 7.2l7.4 3.6"/></svg></div>
-        <h3>Every save is a commit</h3>
-        <p>There is no revisions table. A page's history is its file's Git history: author, date, a coloured diff and a restore that adds a new commit on top.</p>
-      </article>
-      <article class="card">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/></svg></div>
-        <h3>Assistants with receipts</h3>
-        <p>An MCP endpoint lets an AI assistant read and, with the right token, write your docs. Every write is a commit authored by that token, one <code>git revert</code> from undone.</p>
-      </article>
-      <article class="card">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></div>
-        <h3>A format you can leave with</h3>
-        <p>Markdown with a short YAML header, in a layout that is written down as an open specification, with a test suite and an independent checker.</p>
-      </article>
+    <div class="four">
+        <div><h3>Several projects</h3><p>One installation holds the documentation for everything you look after.</p></div>
+        <div><h3>Languages</h3><p>A page in several languages under one address, with a clear note where a translation is missing.</p></div>
+        <div><h3>Versions</h3><p>Freeze the docs at a release. They stay readable while you keep writing.</p></div>
+        <div><h3>Comfort</h3><p>Read aloud, focus mode, high contrast, PDF, and links to a marked passage.</p></div>
     </div>
   </div>
 </section>
 
-<section class="alt" aria-labelledby="edit-h">
-  <div class="wrap split">
+<section class="water flip writers" aria-labelledby="write-h">
+  <div class="wrap">
+    <div class="duo editor">
+      <figure class="shot"><img src="/img/editor-en.webp" width="1920" height="1290" loading="lazy" alt="The visual editor with a toolbar, the text of a page, and the page properties on the right."></figure>
+      <div>
+        <h2 id="write-h">Write in the browser</h2>
+        <p class="lead">Visually or in Markdown, and back again without losing anything.</p>
+        <div class="points">
+        <div><h3>A block for most things</h3><p>Type / for tabs, steps, checklists, charts from CSV, galleries or folding text. The file stays plain Markdown.</p></div>
+        <div><h3>Nothing goes live by accident</h3><p>Drafts, preview links that expire, publishing at a set time, and approval by a second person if you want it.</p></div>
+        <div><h3>Two people, one page</h3><p>You see who else has the page open. A save that would overwrite newer text is stopped.</p></div>
+        </div>
+      </div>
+    </div>
+    <div class="duo quality">
+      <div>
+        <h2>It tells you what has gone stale</h2>
+        <p class="lead">The quality report reads every published page and gives the project a score: broken links with a suggested fix, missing translations, forgotten TODOs, passwords in the text, your own writing rules.</p>
+        <p style="margin-top:20px"><a class="more" href="https://docs.docuwaves.app/p/docuwaves/pages/checking-the-quality">Everything it checks</a></p>
+      </div>
+      <figure class="shot"><img src="/img/quality-en.webp" width="1920" height="1290" loading="lazy" alt="The quality report: a score of 87 out of 100 and a list of broken links, each with a button to apply the suggestion."></figure>
+    </div>
+  </div>
+</section>
+
+<section class="water git" aria-labelledby="git-h">
+  <div class="wrap duo">
     <div>
-      <span class="eyebrow">Writing</span>
-      <h2 id="edit-h">Write visually or in Markdown. The file stays Markdown.</h2>
-      <p class="lead">A visual editor with a slash menu and a format bar, or Markdown side by side with a live preview. Switching loses nothing.</p>
-      <ul class="ticks">
-        <li><strong>Blocks that still read on GitHub</strong><span>Callouts, tabs, steps, Mermaid diagrams, snippets and <code>{{variables}}</code>, all as plain text.</span></li>
-        <li><strong>Images by paste or drag</strong><span>Uploaded to the project's <code>assets/</code>, committed, and referenced at the cursor.</span></li>
-        <li><strong>Unsaved work survives</strong><span>Text is kept in the browser and offered back when you return, never applied silently.</span></li>
-      </ul>
+      <ol class="log">
+        <li><b>Update page: Restoring a backup</b><span>Kim, <code>8f2c1d0</code>, saved in the browser</span></li>
+        <li class="bot"><b>Update page: Metrics and alerts</b><span>notes-bot, <code>4be09a7</code>, an AI assistant with its own token</span><code class="undo">git revert 4be09a7</code></li>
+        <li><b>Fix a typo in Certificates</b><span>Sam, <code>c1d77e2</code>, merged from a pull request</span></li>
+        <li><b>Import the handbook</b><span>Kim, <code>e5ba53f</code>, from a ZIP</span></li>
+      </ol>
+      <p class="note">Example history of a content repository.</p>
     </div>
-    <div class="media">
-      <figure>
-        <img src="/img/editor.webp" width="1600" height="1000" loading="lazy" alt="The DocuWaves editor: a page open in the visual editor, with its properties in a column on the right.">
-        <figcaption>The editor, with the page's properties beside the text.</figcaption>
-      </figure>
-    </div>
-  </div>
-</section>
-
-<section aria-labelledby="git-h">
-  <div class="wrap split rev">
     <div>
-      <span class="eyebrow">Content in Git</span>
-      <h2 id="git-h">The answer the app gives is the answer <code style="font-size:.8em">git log</code> gives</h2>
-      <p class="lead">DocuWaves does not keep a copy of your content. The database is a search and browse index you can delete; it is rebuilt from the repository on the next start.</p>
-      <ul class="ticks">
-        <li><strong>History, diffs and restore</strong><span>Each page has a History tab with the real commits that touched its file.</span></li>
-        <li><strong>Pull requests just work</strong><span>Someone can fork the content repository, edit a <code>.md</code> file and open a pull request. The merged change is picked up on its own.</span></li>
-        <li><strong>No Git host required</strong><span>On first start DocuWaves runs <code>git init</code> in its own volume. Add a remote later and the full history is pushed to it.</span></li>
-      </ul>
-    </div>
-    <div class="media">
-      <figure>
-        <img src="/img/content-tree.webp" width="1600" height="1000" loading="lazy" alt="The admin's content tree: projects, nested categories and pages, sorted by drag and drop.">
-        <figcaption>Projects, categories and pages as one tree, sorted by dragging. Underneath, they are folders and files.</figcaption>
-      </figure>
+      <h2 id="git-h">Every save is a commit</h2>
+      <p class="lead">Who changed what, when, and what it said before: the page history is the Git history of its file. The database is only an index and can be rebuilt from the repository.</p>
+      <div class="points">
+        <div><h3>No Git account needed</h3><p>DocuWaves starts with a repository of its own. Connect GitHub, GitLab or Forgejo later, and the whole history goes along.</p></div>
+        <div><h3>Pull requests work</h3><p>Somebody edits a file and opens a pull request. Once it is merged, DocuWaves picks it up.</p></div>
+        <div><h3>AI assistants sign their work</h3><p>Through the <a href="https://docs.docuwaves.app/p/docuwaves/pages/the-mcp-endpoint">MCP endpoint</a>, an assistant can search and read, and write if its token allows it. It has no tool for deleting, and each change carries its token’s name.</p></div>
+      </div>
     </div>
   </div>
 </section>
 
-<section class="alt" aria-labelledby="mcp-h">
-  <div class="wrap split">
-    <div>
-      <span class="eyebrow">AI assistants</span>
-      <h2 id="mcp-h">Hand an assistant write access, and keep the receipts</h2>
-      <p class="lead">Point an assistant at <code>/api/mcp</code> with a bearer token. It can browse, search and read your docs, and write them if the token says so.</p>
-      <ul class="ticks">
-        <li><strong>No delete tool, on purpose</strong><span>Creating and rewriting are recoverable. Deleting stays in the admin, where a person confirms it.</span></li>
-        <li><strong>The token opens one door</strong><span>Read and write are separate scopes, tokens can expire, and a token cannot reach the rest of the admin API.</span></li>
-        <li><strong>Nothing added to an AI bill</strong><span>The endpoint is a tool server. It never calls a language model itself.</span></li>
-      </ul>
-    </div>
-    <div class="media">
-      <figure>
-        <img src="/img/tokens.webp" width="1440" height="778" loading="lazy" alt="The API tokens panel: named tokens with read-only or read-and-write scope, last used date and a Revoke button.">
-        <figcaption>Tokens are named, scoped, expiring and revocable.</figcaption>
-      </figure>
-      <pre class="term"><span class="c"># every assistant write, and how to undo one</span>
-git log --author='API token'
-git log --author='notes-bot'
-git revert &lt;sha&gt;</pre>
-    </div>
-  </div>
-</section>
-
-<section aria-labelledby="team-h">
+<section class="water flip rest" aria-labelledby="rest-h">
   <div class="wrap">
-    <div class="head">
-      <span class="eyebrow">Working together</span>
-      <h2 id="team-h">More than one person, without a permissions maze</h2>
-      <p class="lead">Each rule is small and plain rather than a matrix to configure.</p>
-    </div>
-    <div class="grid">
-      <article class="card"><h3>Four roles</h3><p>Reader, Read, Write and Manage. Password or OIDC single sign-on, with passkeys, security keys or an authenticator app.</p></article>
-      <article class="card"><h3>Approval before publishing</h3><p>One line in a project's settings and nothing goes live until a second person approves, with comments on the passage.</p></article>
-      <article class="card"><h3>Preview links for drafts</h3><p>Show one unpublished page to someone without an account, through a link that expires.</p></article>
-      <article class="card"><h3>Private projects</h3><p>Projects only signed-in readers can open, next to public ones in the same instance.</p></article>
-      <article class="card"><h3>Who else is editing</h3><p>The editor shows who has the page open, and a save that would overwrite a newer one is stopped and shown.</p></article>
-      <article class="card"><h3>Webhooks</h3><p>Announce published pages and pending approvals in Discord, Slack, Teams, Matrix or at any URL.</p></article>
+    <h2 id="rest-h">And further down</h2>
+    <p class="lead" style="margin-top:16px">A selection. Each line leads to its page in the documentation.</p>
+    <div class="groups">
+      <div><h3>Reading</h3><ul><li><a href="https://docs.docuwaves.app/p/docuwaves/pages/search">Search with exact phrases</a></li><li><a href="https://docs.docuwaves.app/p/docuwaves/pages/reading-comfortably">Read aloud, focus mode</a></li><li><a href="https://docs.docuwaves.app/p/docuwaves/pages/printing-and-pdf">PDF and print</a></li><li><a href="https://docs.docuwaves.app/p/docuwaves/pages/whats-new-changelog-and-rss">What’s new, with RSS</a></li><li><a href="https://docs.docuwaves.app/p/docuwaves/pages/offline-reading-and-installing">Offline reading</a></li></ul></div>
+      <div><h3>Writing</h3><ul><li><a href="https://docs.docuwaves.app/p/docuwaves/pages/the-visual-editor">Visual editor</a></li><li><a href="https://docs.docuwaves.app/p/docuwaves/pages/diagrams">Diagrams</a></li><li><a href="https://docs.docuwaves.app/p/docuwaves/pages/formulas-video-and-audio">Formulas, video, audio</a></li><li><a href="https://docs.docuwaves.app/p/docuwaves/pages/snippets-and-variables">Snippets and variables</a></li><li><a href="https://docs.docuwaves.app/p/docuwaves/pages/an-api-reference-from-openapi">OpenAPI reference</a></li></ul></div>
+      <div><h3>Team</h3><ul><li><a href="https://docs.docuwaves.app/p/docuwaves/pages/accounts-and-roles">Four roles</a></li><li><a href="https://docs.docuwaves.app/p/docuwaves/pages/approval-before-publishing">Approval before publishing</a></li><li><a href="https://docs.docuwaves.app/p/docuwaves/pages/notes-and-mentions">Notes with @name</a></li><li><a href="https://docs.docuwaves.app/p/docuwaves/pages/private-projects">Private projects</a></li><li><a href="https://docs.docuwaves.app/p/docuwaves/pages/single-sign-on">Single sign-on</a></li></ul></div>
+      <div><h3>Bringing docs in</h3><ul><li><a href="https://docs.docuwaves.app/p/docuwaves/pages/importing-a-zip">ZIP of Markdown</a></li><li><a href="https://docs.docuwaves.app/p/docuwaves/pages/importing-from-confluence">Confluence</a></li><li><a href="https://docs.docuwaves.app/p/docuwaves/pages/importing-from-notion">Notion</a></li><li><a href="https://docs.docuwaves.app/p/docuwaves/pages/importing-from-word">Word</a></li><li><a href="https://docs.docuwaves.app/p/docuwaves/pages/docs-as-code">From your CI</a></li></ul></div>
+      <div><h3>Connecting</h3><ul><li><a href="https://docs.docuwaves.app/p/docuwaves/pages/the-rest-api">REST API</a></li><li><a href="https://docs.docuwaves.app/p/docuwaves/pages/webhooks">Webhooks</a></li><li><a href="https://docs.docuwaves.app/p/docuwaves/pages/embedding-pages-and-a-help-window">Pages in other sites</a></li><li><a href="https://docs.docuwaves.app/p/docuwaves/pages/branding-this-instance">Your name and colours</a></li><li><a href="https://docs.docuwaves.app/p/docuwaves/pages/monitoring-with-prometheus">Prometheus</a></li></ul></div>
     </div>
   </div>
+  <svg class="anchor" viewBox="0 0 190 230" fill="none" aria-hidden="true"><g stroke-linecap="round" stroke-linejoin="round"><g stroke="#4a75bd" stroke-width="20"><circle cx="95" cy="30" r="19" stroke-width="13"/><path d="M95 50v160M56 78h78M16 138c4 44 38 72 79 72s75-28 79-72"/></g><path d="M89 52v150M58 73h70M12 139c3 38 28 62 60 69" stroke="#8db3ea" stroke-width="5"/><path d="m2 152 14-28 24 20ZM188 152l-14-28-24 20Z" fill="#4a75bd" stroke="#4a75bd" stroke-width="8"/></g></svg>
 </section>
 
-<section class="alt" aria-labelledby="look-h">
-  <div class="wrap split rev">
-    <div>
-      <span class="eyebrow">Your look</span>
-      <h2 id="look-h">Two deployments look like two different products</h2>
-      <p class="lead">Name, logo, colours, fonts and footer come from a <code>_site.yml</code> in the content repository, versioned and reviewable like a page.</p>
-      <ul class="ticks">
-        <li><strong>Ready-made themes</strong><span>Pick one with a click, then adjust tone, corner radius and header style with a live preview.</span></li>
-        <li><strong>Light and dark, checked</strong><span>Contrast is checked in both, and an automated accessibility test runs on every change.</span></li>
-        <li><strong>Custom CSS when you need it</strong><span>For the last few pixels a theme does not cover.</span></li>
-      </ul>
-    </div>
-    <div class="media">
-      <figure>
-        <img src="/img/theme.webp" width="1400" height="1000" loading="lazy" alt="The branding panel with ready-made themes and a live preview of the public site.">
-        <figcaption>Branding with themes and a live preview.</figcaption>
-      </figure>
-    </div>
-  </div>
-</section>
-
-<section class="band" aria-labelledby="open-h">
+<section class="floor" id="install" aria-labelledby="install-h">
   <div class="wrap">
-    <div class="head">
-      <span class="eyebrow">Open by design</span>
-      <h2 id="open-h">MIT, no paid tier, and a content format anyone can implement</h2>
-      <p class="lead">Everything on this page is in one open-source repository. Nothing sits behind a subscription, and your content is not tied to DocuWaves either.</p>
+    <div class="duo">
+      <div>
+        <h2 id="install-h">One command, then the browser takes over</h2>
+        <div class="run"><code tabindex="0">curl -fsSL https://get.docuwaves.app | sudo sh</code></div>
+        <ol class="wizard">
+          <li><b>Your server.</b> It checks system, memory and ports.</li><li><b>Address.</b> Your domain with HTTPS, behind a web server you have, or no domain yet.</li><li><b>Content.</b> On this server, or also pushed to a Git service.</li><li><b>Backups.</b> Every night, if you like.</li><li><b>Install.</b> You watch the progress and get the link.</li>
+        </ol>
+      </div>
+      <figure class="shot"><img src="/img/wizard-en.webp" width="1400" height="902" loading="lazy" alt="The setup wizard at the step Where will your docs live, with three choices and a field for the domain."></figure>
     </div>
-    <div class="pillars">
-      <article class="card">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></div>
-        <h3>A written specification</h3>
-        <p>Every file and field DocuWaves reads and writes is described in <a href="https://github.com/Syntaxlab-dev/DocuWaves/blob/main/spec/content-format.md">the content format</a>, version 1.0.</p>
-      </article>
-      <article class="card">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg></div>
-        <h3>A conformance suite</h3>
-        <p>Example repositories with the result a correct reader must get. DocuWaves itself is tested against them.</p>
-      </article>
-      <article class="card">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-6-6-6M12 19h8"/></svg></div>
-        <h3>A checker for your CI</h3>
-        <p><code>docuwaves-lint</code> checks a content repository without running DocuWaves. It needs Python and PyYAML, nothing else.</p>
-      </article>
-    </div>
-  </div>
-</section>
-
-<section aria-labelledby="in-h">
-  <div class="wrap">
-    <div class="head">
-      <span class="eyebrow">Bringing docs in</span>
-      <h2 id="in-h">Start from what you already have</h2>
-      <p class="lead">Moving to DocuWaves is an import, not a rewrite.</p>
-    </div>
-    <div class="grid">
-      <article class="card"><h3>A ZIP of Markdown</h3><p>MkDocs, GitBook, Docusaurus and Obsidian exports are recognised. A preview shows what will happen first; links are rewritten and images copied.</p></article>
-      <article class="card"><h3>Confluence and Notion</h3><p>A Confluence HTML space export or a Notion "Markdown &amp; CSV" export becomes a project with its categories, pages and images.</p></article>
-      <article class="card"><h3>Docs-as-code from CI</h3><p>Keep a <code>docs/</code> folder next to the code and let one CI step send it. A release tag freezes it as a version.</p></article>
-    </div>
-  </div>
-</section>
-
-<section class="alt" aria-labelledby="rest-h">
-  <div class="wrap">
-    <div class="head">
-      <span class="eyebrow">The everyday things</span>
-      <h2 id="rest-h">And the rest of it, briefly</h2>
-    </div>
-    <ul class="everyday">
-      <li><strong>Full-text search</strong><span>Across every published page, typo-tolerant, in the reader's language and version. What readers did not find is listed for you.</span></li>
-      <li><strong>Ctrl+K quick search</strong><span>With bookmarks and recently read pages, kept in the reader's own browser.</span></li>
-      <li><strong>PDF and print</strong><span>A whole project or one chapter as a manual with cover and contents.</span></li>
-      <li><strong>Changelog and RSS</strong><span>A "What's new" page and feeds, built from the repository's history.</span></li>
-      <li><strong>Several projects</strong><span>One instance serves the docs for every tool you maintain.</span></li>
-      <li><strong>Multiple languages</strong><span>One page in several languages under one slug, with an honest notice where a translation is missing.</span></li>
-      <li><strong>Frozen versions</strong><span>Freeze the docs at a release; they stay readable while you keep editing.</span></li>
-      <li><strong>Drafts and scheduling</strong><span>A page stays invisible until it is published, now or at a set time.</span></li>
-      <li><strong>Ask the documentation</strong><span>Optional answers from your published pages only, with sources. Works with a local model.</span></li>
-      <li><strong>Backups and diagnostics</strong><span>A full export in one click, nightly backups, and a page that says what is configured.</span></li>
-      <li><strong>Real HTML for crawlers</strong><span>Titles, descriptions, Open Graph, structured data, sitemap and robots.txt.</span></li>
-      <li><strong>Works on phones</strong><span>For readers, and for writers in the admin and the editor.</span></li>
-    </ul>
-  </div>
-</section>
-
-<section class="closing" id="try" aria-labelledby="try-h">
-  <div class="wrap">
-    <h2 id="try-h">Try it in about a minute</h2>
-    <p class="lead">Docker with the Compose plugin is the only requirement. Every setting has a working default.</p>
-    <div class="install">
-      <div class="install-head"><span>Docker Compose</span></div>
-      <pre>git clone https://github.com/Syntaxlab-dev/DocuWaves.git
+    <div class="ways">
+      <div><h3>With Docker Compose</h3><p>Then open port 8091 of your server.</p><pre tabindex="0">git clone https://github.com/Syntaxlab-dev/DocuWaves.git
 cd DocuWaves &amp;&amp; cp .env.example .env
-docker compose up -d --build
-<span class="p" aria-hidden="true"># then open http://&lt;your-server&gt;:8091</span></pre>
-    </div>
-    <p class="install-note">Prefer not to build? Use the image <code>ghcr.io/syntaxlab-dev/docuwaves:stable</code>.</p>
-    <div class="cta">
-      <a class="btn btn-primary" href="https://docs.docuwaves.app/p/docuwaves/pages/installing-with-docker">Installation guide</a>
-      <a class="btn btn-ghost" href="https://github.com/Syntaxlab-dev/DocuWaves">Source on GitHub</a>
+docker compose up -d --build</pre></div>
+      <div><h3>What you need</h3><p>A Linux server with root access, amd64 or arm64. Tested on Debian, Ubuntu, Rocky and AlmaLinux. If Docker is missing, the installer offers to install it.</p><p><a class="more" href="https://docs.docuwaves.app/p/docuwaves/pages/installing-with-the-installer">Installation guide</a></p></div>
+      <div><h3>Your own Git server</h3><p>The wizard can set up Forgejo next to DocuWaves and connect the two.</p><p><a class="more" href="https://docs.docuwaves.app/p/docuwaves/pages/forgejo-on-the-same-server">How that works</a></p></div>
     </div>
   </div>
 </section>
+
+<section class="yours" aria-labelledby="yours-h">
+  <div class="wrap duo">
+    <div>
+      <h2 id="yours-h">Yours, including the way out</h2>
+      <p class="lead">All of DocuWaves is in one open source repository. And because your content is a folder of Markdown files, you can take it anywhere.</p>
+      <div class="cta"><a class="btn" href="https://github.com/Syntaxlab-dev/DocuWaves">Source on GitHub</a></div>
+    </div>
+    <div class="nos">
+        <div><h3>No paid tier</h3><p>MIT licence, every feature included.</p></div>
+        <div><h3>No telemetry</h3><p>Fonts and scripts come from your own server.</p></div>
+        <div><h3>An open format</h3><p><a href="https://github.com/Syntaxlab-dev/DocuWaves/blob/main/spec/content-format.md">Written down</a>, with tests and a checker for your CI.</p></div>
+        <div><h3>Honest limits</h3><p>What DocuWaves does not do is <a href="https://docs.docuwaves.app/p/docuwaves/pages/scope-and-limitations">listed too</a>.</p></div>
+    </div>
+  </div>
+</section>
+
 </main>
 
-<footer>
+<footer class="bottom">
   <div class="wrap">
-    <div class="cols">
-      <div>
-        <img src="/img/logo.svg" alt="DocuWaves" width="438" height="128">
-        <p>Self-hosted documentation whose content is Markdown files in a Git repository you own. Released under the MIT licence.</p>
-      </div>
-      <div>
-        <h3>Project</h3>
-        <ul>
-          <li><a href="https://docs.docuwaves.app/">Documentation</a></li>
-          <li><a href="https://github.com/Syntaxlab-dev/DocuWaves">Source on GitHub</a></li>
-          <li><a href="https://github.com/Syntaxlab-dev/DocuWaves/releases">Releases</a></li>
-          <li><a href="https://github.com/Syntaxlab-dev/DocuWaves/discussions">Discussions</a></li>
-        </ul>
-      </div>
-      <div>
-        <h3>Read first</h3>
-        <ul>
-          <li><a href="https://docs.docuwaves.app/p/docuwaves/pages/scope-and-limitations">Scope and limitations</a></li>
-          <li><a href="https://docs.docuwaves.app/p/docuwaves/pages/compared-with-other-tools">Compared with other tools</a></li>
-          <li><a href="https://docs.docuwaves.app/p/docuwaves/pages/installing-with-the-installer">Installing with the installer</a></li>
-          <li><a href="https://github.com/Syntaxlab-dev/DocuWaves/blob/main/spec/content-format.md">The content format</a></li>
-        </ul>
-      </div>
-      <div>
-        <h3>Contact</h3>
-        <ul>
-          <li><a href="mailto:hello@docuwaves.app">hello@docuwaves.app</a></li>
-          <li><a href="/de/" hreflang="de" lang="de">Deutsche Version</a></li>
-        </ul>
-      </div>
-    </div>
-    <div class="fine">
-      <span>MIT licence · no telemetry · no paid tier</span>
-      <span>What DocuWaves does not attempt is written out on <a href="https://docs.docuwaves.app/p/docuwaves/pages/scope-and-limitations">Scope and limitations</a>.</span>
-    </div>
+    <img src="/img/logo.svg" alt="DocuWaves" width="590" height="128" loading="lazy">
+    <nav aria-label="Footer">
+      <a href="https://docs.docuwaves.app/">Documentation</a>
+      <a href="https://demo.docuwaves.app/admin">Live demo</a>
+      <a href="https://github.com/Syntaxlab-dev/DocuWaves/releases">Releases</a>
+      <a href="https://github.com/Syntaxlab-dev/DocuWaves/discussions">Discussions</a>
+      <a href="https://docs.docuwaves.app/p/docuwaves/pages/compared-with-other-tools">Compared with other tools</a>
+      <a href="mailto:hello@docuwaves.app">hello@docuwaves.app</a>
+      <a href="/de/" hreflang="de" lang="de">Deutsch</a>
+    </nav>
   </div>
 </footer>
-
-<script>
-// Progressive enhancement only: the install command is readable and
-// selectable without this, and the button only appears when it can work.
-(function () {
-  var pre = document.getElementById('install-cmd');
-  var head = document.getElementById('install-label');
-  if (!pre || !head || !navigator.clipboard) return;
-  var btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'copy';
-  btn.textContent = 'Copy';
-  btn.setAttribute('aria-label', 'Copy the install command');
-  var live = document.createElement('span');
-  live.setAttribute('aria-live', 'polite');
-  live.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap';
-  var timer;
-  btn.addEventListener('click', function () {
-    var text = pre.innerText.replace(/^\$\s*/, '').trim();
-    navigator.clipboard.writeText(text).then(function () {
-      btn.textContent = 'Copied';
-      live.textContent = 'Install command copied to clipboard';
-      clearTimeout(timer);
-      timer = setTimeout(function () { btn.textContent = 'Copy'; live.textContent = ''; }, 2000);
-    });
-  });
-  head.parentNode.appendChild(btn);
-  head.parentNode.appendChild(live);
-})();
-</script>
+<script src="/site.js?v=3.0" defer></script>
 </body>
 </html>
