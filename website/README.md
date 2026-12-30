@@ -65,7 +65,8 @@ see, below it what it is made of: the example page at the top turns into its
 Markdown file, and the sections go deeper, down to Git and to the sea floor,
 where the installation is. One custom property, `--lvl`, holds the height of
 the water; the sea, the boat, the buoy and the lower half of the example page
-follow it.
+follow it. While the page scrolls, `site.js` keeps the water at the same height
+of the screen, so the buoy floats along; whoever drags it sets that height.
 
 Both halves of the example page are lists of `.row`s with the same heights
 (`--h`). When you change a row in one half, change its partner too, or the

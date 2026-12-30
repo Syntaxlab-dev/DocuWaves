@@ -94,7 +94,7 @@ code{font-size:.88em;overflow-wrap:anywhere}
 .stage{--lvl:372px;position:relative;align-self:start}
 .sun{position:absolute;width:300px;height:300px;border-radius:50%;background:#ffe08c;right:-110px;top:-70px}
 .sea,.swell{position:absolute;left:-1440px;width:4320px;pointer-events:none}
-.sea{top:0;height:2200px;background:linear-gradient(var(--surface),var(--shallow) 420px,var(--blue) 1100px) 0 var(--lvl) no-repeat,var(--surface);
+.sea{top:0;height:1100px;background:linear-gradient(var(--surface),var(--shallow) 420px,var(--blue) 1100px) 0 var(--lvl) no-repeat,var(--surface);
   -webkit-mask:var(--ripple) 0 calc(var(--lvl) - 15px)/120px 16px repeat-x,linear-gradient(#000,#000) 0 var(--lvl)/100% 100% no-repeat;
   mask:var(--ripple) 0 calc(var(--lvl) - 15px)/120px 16px repeat-x,linear-gradient(#000,#000) 0 var(--lvl)/100% 100% no-repeat}
 .swell{top:calc(var(--lvl) - 32px);height:60px;background:#a5eee9;-webkit-mask:var(--ripple) 0 0/240px 32px repeat-x,linear-gradient(#000,#000) 0 31px/100% 100% no-repeat;mask:var(--ripple) 0 0/240px 32px repeat-x,linear-gradient(#000,#000) 0 31px/100% 100% no-repeat;animation:drift 14s linear infinite}
